@@ -178,11 +178,11 @@ export function DashboardShell({
             const href = `${overview}/${path}`;
             return (
               <Link
-                className={pathname === href ? 'active' : ''}
+                className={pathname === href || pathname.startsWith(`${href}/`) ? 'active' : ''}
                 key={path}
                 href={href}
               >
-                <Icon aria-hidden="true" size={18} />
+                <Icon aria-hidden="true" size={16} />
                 <span>{ar ? arabic : english}</span>
               </Link>
             );

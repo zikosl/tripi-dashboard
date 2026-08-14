@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-sans-arabic/700.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '../globals.css';
 import '../dashboard.css';
+import '../modern-dashboard.css';
 export const metadata: Metadata = {
   title: { default: 'Tripi Dashboard', template: '%s | Tripi' },
   description: 'Manage trips, bookings, travelers, and payments with Tripi.',

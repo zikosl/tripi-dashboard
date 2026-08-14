@@ -17,10 +17,11 @@ import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../common/auth.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { LocalStorageService } from '../uploads/local-storage.service.js';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly storage: LocalStorageService) {}
 
   async section(user: AuthUser, role: string, section: string) {
     if (role === 'admin') {
@@ -535,6 +536,41 @@ export class DashboardService {
     }
     await this.audit(user, 'UPDATE', 'Trip', id);
     return item;
+  }
+
+  async uploadTripImage(user: AuthUser, tripId: string, file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Select an image to upload.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype) || !validImageSignature(file.buffer, file.mimetype)) throw new BadRequestException('Trip images must be valid JPEG, PNG, or WebP files.');
+    if (file.size < 1 || file.size > 8 * 1024 * 1024) throw new BadRequestException('Trip images must be smaller than 8 MB.');
+    const organizerId = user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    const trip = await this.db.trip.findFirst({ where: { id: tripId, ...(organizerId ? { organizerId } : {}) }, include: { _count: { select: { images: true } } } });
+    if (!trip) throw new NotFoundException('Trip not found.');
+    if (trip._count.images >= 8) throw new BadRequestException('A trip can contain up to 8 images.');
+    const stored = await this.storage.save('trip-images', file.originalname, file.buffer);
+    try {
+      const image = await this.db.tripImage.create({ data: { tripId, url: stored.publicUrl!, storageKey: stored.key, altText: trip.destinationNameSnapshot, sortOrder: trip._count.images, isCover: trip._count.images === 0 } });
+      await this.audit(user, 'UPLOAD_IMAGE', 'Trip', tripId, { imageId: image.id });
+      return image;
+    } catch (error) {
+      await this.storage.remove(stored.key);
+      throw error;
+    }
+  }
+
+  async deleteTripImage(user: AuthUser, tripId: string, imageId: string) {
+    const organizerId = user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    const image = await this.db.tripImage.findFirst({ where: { id: imageId, tripId, trip: organizerId ? { organizerId } : undefined } });
+    if (!image) throw new NotFoundException('Trip image not found.');
+    await this.db.$transaction(async (tx) => {
+      await tx.tripImage.delete({ where: { id: imageId } });
+      if (image.isCover) {
+        const next = await tx.tripImage.findFirst({ where: { tripId }, orderBy: { sortOrder: 'asc' } });
+        if (next) await tx.tripImage.update({ where: { id: next.id }, data: { isCover: true } });
+      }
+    });
+    await this.storage.remove(image.storageKey);
+    await this.audit(user, 'DELETE_IMAGE', 'Trip', tripId, { imageId });
+    return { id: imageId };
   }
 
   async createManagedBooking(
@@ -1104,6 +1140,7 @@ export class DashboardService {
             include: {
               organizer: { select: { name: true } },
               translations: true,
+              images: { orderBy: { sortOrder: 'asc' } },
             },
           }),
         };
@@ -1213,7 +1250,7 @@ export class DashboardService {
           items: await this.db.trip.findMany({
             where: { organizerId, deletedAt: null },
             orderBy: { createdAt: 'desc' },
-            include: { translations: true },
+            include: { translations: true, images: { orderBy: { sortOrder: 'asc' } } },
           }),
         };
       case 'bookings':
@@ -1384,6 +1421,11 @@ function tripStart(date: string, time: string) {
       'A valid departure date and time are required.',
     );
   return validDate(`${date}T${time}:00+01:00`);
+}
+function validImageSignature(buffer: Buffer, mime: string) {
+  if (mime === 'image/jpeg') return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (mime === 'image/png') return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  return buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
 }
 function assertEnum(value: string, values: object): void {
   if (!Object.values(values).includes(value))

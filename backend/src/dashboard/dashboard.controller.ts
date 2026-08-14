@@ -6,8 +6,11 @@ import {
   Param,
   Patch,
   Post,
+  UploadedFile,
+  UseInterceptors,
   UseGuards,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -263,6 +266,15 @@ export class DashboardController {
     @Body() dto: UpdateTripDto,
   ) {
     return this.dashboard.updateTrip(user, id, dto);
+  }
+  @Post('trips/:id/images')
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  uploadTripImage(@CurrentUser() user: AuthUser, @Param('id') id: string, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+    return this.dashboard.uploadTripImage(user, id, file);
+  }
+  @Delete('trips/:id/images/:imageId')
+  deleteTripImage(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('imageId') imageId: string) {
+    return this.dashboard.deleteTripImage(user, id, imageId);
   }
   @Post(':role/bookings') createBooking(
     @CurrentUser() user: AuthUser,

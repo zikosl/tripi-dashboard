@@ -16,6 +16,7 @@ import {
 } from 'react-icons/io5';
 import { AsyncButton } from './async-button';
 import { LocationMapPicker } from './location-map-picker';
+import { enumLabel } from '../lib/enum-labels';
 
 type Metric = { label: string; value: string };
 type Item = Record<string, unknown>;
@@ -324,15 +325,23 @@ export function DashboardSection({
         (data.items ?? []).map((item) => {
           const row = formatRow(section, item, ar);
           row.item = item;
+          if (row.status)
+            row.cells = row.cells.map((cell) =>
+              cell === row.status ? enumLabel(cell, ar) : cell,
+            );
           if (section === 'bookings')
-            row.cells.splice(3, 0, String(item.paymentStatus ?? 'UNPAID'));
+            row.cells.splice(
+              3,
+              0,
+              enumLabel(item.paymentStatus ?? 'UNPAID', ar),
+            );
           return row;
         }),
       );
       if (data.metrics)
         setLiveMetrics(
           Object.entries(data.metrics).map(([label, value]) => ({
-            label: humanize(label),
+            label: translated(humanize(label), ar),
             value: money(value),
           })),
         );
@@ -407,9 +416,12 @@ export function DashboardSection({
     if (saving) return;
     setSaving(true);
     setError(null);
-    const body: Record<string, unknown> = Object.fromEntries(
-      new FormData(event.currentTarget),
-    );
+    const formData = new FormData(event.currentTarget);
+    const tripImages = formData
+      .getAll('tripImages')
+      .filter((value): value is File => value instanceof File && value.size > 0);
+    formData.delete('tripImages');
+    const body: Record<string, unknown> = Object.fromEntries(formData);
     for (const name of [
       'pricePerPerson',
       'childPrice',
@@ -439,12 +451,16 @@ export function DashboardSection({
           delete body[name];
     }
     try {
-      await api(
+      const saved = await api<Item>(
         editing
           ? `${apiUrl}/dashboard/${section}/${editing.id}`
           : `${apiUrl}/dashboard/${key}`,
         { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
+      if (section === 'trips' && tripImages.length) {
+        for (const image of tripImages)
+          await uploadTripImage(apiUrl, String(saved.id), image);
+      }
       setModal(false);
       setEditing(null);
       setNotice(ar ? 'تم الحفظ بنجاح.' : 'Saved successfully.');
@@ -562,6 +578,12 @@ export function DashboardSection({
             onAction={
               exportable
                 ? exportRows
+                : section === 'trips'
+                  ? () => {
+                      window.location.assign(
+                        `/${ar ? 'ar' : 'en'}/${role}/trips/new`,
+                      );
+                    }
                 : () => {
                     setError(null);
                     setEditing(null);
@@ -624,7 +646,7 @@ export function DashboardSection({
             >
               <option value="all">{ar ? 'كل الحالات' : 'All statuses'}</option>
               {statuses.map((item) => (
-                <option key={item}>{item}</option>
+                <option key={item} value={item}>{enumLabel(item, ar)}</option>
               ))}
             </select>
           </label>
@@ -915,14 +937,7 @@ export function DashboardSection({
                       disabled={saving}
                       name="status"
                     >
-                      <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
-                      <option value="APPROVED">APPROVED</option>
-                      <option value="REJECTED">REJECTED</option>
-                      <option value="PENDING_PAYMENT">PENDING PAYMENT</option>
-                      <option value="PAYMENT_REVIEW">PAYMENT REVIEW</option>
-                      <option value="CONFIRMED">CONFIRMED / PAID</option>
-                      <option value="CANCELLED_BY_ORGANIZER">CANCELLED</option>
-                      <option value="COMPLETED">COMPLETED</option>
+                      {['PENDING_APPROVAL','APPROVED','REJECTED','PENDING_PAYMENT','PAYMENT_REVIEW','CONFIRMED','CANCELLED_BY_ORGANIZER','COMPLETED'].map((value) => <option key={value} value={value}>{enumLabel(value, ar)}</option>)}
                     </select>
                   ) : (
                     <input
@@ -961,6 +976,7 @@ export function DashboardSection({
                 </label>
               ))}
               {section === 'trips' && (
+                <>
                 <LocationMapPicker
                   ar={ar}
                   latitudeName="departureLatitude"
@@ -978,6 +994,16 @@ export function DashboardSection({
                     ) || undefined
                   }
                 />
+                <fieldset className="travelers-fields">
+                  <legend>{ar ? 'صور الرحلة' : 'Trip images'}</legend>
+                  <label>
+                    {ar ? 'أضف حتى 8 صور' : 'Add up to 8 images'}
+                    <input accept="image/jpeg,image/png,image/webp" disabled={saving} multiple name="tripImages" type="file" />
+                    <span className="muted">{ar ? 'JPEG أو PNG أو WebP، بحد أقصى 8 ميغابايت للصورة.' : 'JPEG, PNG, or WebP. Maximum 8 MB per image.'}</span>
+                  </label>
+                  {editing && Array.isArray(editing.item?.images) && editing.item.images.length > 0 && <div className="preview-list">{(editing.item.images as Item[]).map((image, index)=><div key={String(image.id)}><strong>{image.isCover ? (ar ? 'صورة الغلاف' : 'Cover image') : `${ar ? 'صورة' : 'Image'} ${index + 1}`}</strong><a href={String(image.url)} rel="noreferrer" target="_blank">{ar ? 'معاينة' : 'Preview'}</a></div>)}</div>}
+                </fieldset>
+                </>
               )}
               {section === 'bookings' && !editing && (
                 <fieldset className="travelers-fields">
@@ -1103,8 +1129,8 @@ function PreviewDetails({ item, ar, apiUrl, onChanged }: { item: Item; ar: boole
             ?.title,
         )}
         {detail(ar ? 'المقاعد' : 'Seats', item.seatCount)}
-        {detail(ar ? 'الحالة' : 'Status', item.status)}
-        {detail(ar ? 'الدفع' : 'Payment', item.paymentStatus)}
+        {detail(ar ? 'الحالة' : 'Status', enumLabel(item.status, ar))}
+        {detail(ar ? 'الدفع' : 'Payment', enumLabel(item.paymentStatus, ar))}
         {detail(
           ar ? 'الإجمالي' : 'Total',
           `${item.totalAmount ?? 0} ${item.currency ?? ''}`,
@@ -1129,7 +1155,7 @@ function PreviewDetails({ item, ar, apiUrl, onChanged }: { item: Item; ar: boole
                     : 'Primary traveler'
                   : ar
                     ? `المسافر ${index + 1}`
-                    : `Traveler ${index + 1}`} · {String(traveler.passengerType ?? 'ADULT')}
+                    : `Traveler ${index + 1}`} · {enumLabel(traveler.passengerType ?? 'ADULT', ar)}
               </span>
               <div className="row-actions"><button className="row-action secondary-action" type="button" onClick={()=>void saveTraveler(traveler)}><IoCreateOutline />{ar?'تعديل':'Edit'}</button><button className="row-action danger-action" type="button" onClick={()=>void removeTraveler(traveler)}><IoTrashOutline />{ar?'حذف':'Remove'}</button></div>
             </div>
@@ -1142,7 +1168,7 @@ function PreviewDetails({ item, ar, apiUrl, onChanged }: { item: Item; ar: boole
           {payments.map((payment, index) => (
             <div key={String(payment.id ?? index)}>
               <strong>{`${payment.amount ?? 0} ${payment.currency ?? ''}`}</strong>
-              <span className="muted">{`${payment.method ?? ''} · ${payment.status ?? ''}`}</span>
+              <span className="muted">{`${enumLabel(payment.method, ar)} · ${enumLabel(payment.status, ar)}`}</span>
             </div>
           ))}
         </div>
@@ -1187,6 +1213,14 @@ async function api<T = unknown>(
           : envelope.error.message,
     );
   return envelope.data;
+}
+async function uploadTripImage(apiUrl: string, tripId: string, image: File) {
+  const token = sessionStorage.getItem('tripi.accessToken');
+  const body = new FormData();
+  body.append('image', image);
+  const response = await fetch(`${apiUrl}/dashboard/trips/${tripId}/images`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body });
+  const envelope = (await response.json()) as Envelope<unknown>;
+  if (!response.ok || !envelope.success) throw new Error(envelope.success ? 'Image upload failed.' : Array.isArray(envelope.error.message) ? envelope.error.message.join(' ') : envelope.error.message);
 }
 function formatRow(section: string, item: Item, ar: boolean): Row {
   const id = String(item.id ?? crypto.randomUUID());
@@ -1252,7 +1286,7 @@ function formatRow(section: string, item: Item, ar: boolean): Row {
         id,
         cells: [
           text((booking as Record<string, unknown>)?.bookingReference),
-          text(item.method),
+          enumLabel(item.method, ar),
           `${text(item.amount)} ${text(item.currency)}`,
           status,
         ],
@@ -1265,7 +1299,7 @@ function formatRow(section: string, item: Item, ar: boolean): Row {
           title('AR'),
           title('EN'),
           text((item._count as Record<string, unknown>)?.trips),
-          item.isActive ? 'Active' : 'Inactive',
+          enumLabel(item.isActive ? 'Active' : 'Inactive', ar),
         ],
         status: item.isActive ? 'Active' : 'Inactive',
       };
@@ -1276,7 +1310,7 @@ function formatRow(section: string, item: Item, ar: boolean): Row {
           `${title('AR')} / ${title('EN')}`,
           text(item.stateOrProvince),
           text((item._count as Record<string, unknown>)?.trips),
-          item.isActive ? 'Active' : 'Inactive',
+          enumLabel(item.isActive ? 'Active' : 'Inactive', ar),
         ],
         status: item.isActive ? 'Active' : 'Inactive',
       };
@@ -1331,8 +1365,8 @@ function formatRow(section: string, item: Item, ar: boolean): Row {
         cells: [
           `${text(user?.firstName)} ${text(user?.lastName)}`,
           text(user?.email),
-          text(user?.role),
-          text(user?.status),
+          enumLabel(user?.role, ar),
+          enumLabel(user?.status, ar),
         ],
         status: text(user?.status),
       };
@@ -1439,10 +1473,19 @@ function translated(value: string, ar: boolean) {
     'End date': 'تاريخ النهاية',
     'Booking deadline': 'آخر أجل للحجز',
     'Price per person': 'السعر للفرد',
+    'Adult price (12+)': 'سعر البالغ (12+)',
+    'Child price (2–11)': 'سعر الطفل (2–11)',
+    'Infant price (under 2)': 'سعر الرضيع (أقل من سنتين)',
+    'Booking status': 'حالة الحجز',
     'Total seats': 'عدد المقاعد',
     'First Name': 'الاسم',
     'Last Name': 'اللقب',
     'Temporary password': 'كلمة المرور المؤقتة',
+    Trips: 'الرحلات',
+    Bookings: 'الحجوزات',
+    Payments: 'المدفوعات',
+    Revenue: 'الإيرادات',
+    Occupancy: 'الإشغال',
   };
   return labels[value] ?? value;
 }

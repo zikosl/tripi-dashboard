@@ -137,6 +137,47 @@
   }
 }
 
+.wizard-page-header { align-items: flex-start; }
+.wizard-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
+.wizard-steps { position: sticky; top: 22px; padding: 10px; display: grid; gap: 5px; }
+.wizard-steps button { width: 100%; border: 0; background: transparent; color: var(--muted); border-radius: 13px; padding: 11px; display: flex; align-items: center; gap: 10px; text-align: start; cursor: default; }
+.wizard-steps button.complete { cursor: pointer; }
+.wizard-steps button.active { background: #edf4ff; color: var(--brand); }
+.wizard-steps button > span { width: 34px; height: 34px; flex: 0 0 34px; display: grid; place-items: center; border-radius: 11px; border: 1px solid var(--border); background: #fff; }
+.wizard-steps button.active > span, .wizard-steps button.complete > span { border-color: transparent; background: var(--brand); color: #fff; }
+.wizard-steps button div { display: grid; gap: 1px; }
+.wizard-steps small { font-size: 10px; font-weight: 700; }
+.wizard-steps strong { color: inherit; font-size: 13px; }
+.wizard-form { padding: 0; overflow: hidden; }
+.wizard-progress { height: 4px; background: var(--border); }
+.wizard-progress span { display: block; height: 100%; background: var(--brand); transition: width .25s ease; }
+.wizard-form > .form-error { margin: 18px 22px 0; }
+.wizard-form > fieldset { border: 0; margin: 0; padding: 24px; min-height: 480px; }
+.wizard-form > fieldset[hidden] { display: none; }
+.wizard-form > fieldset > legend { padding: 0; font-size: 22px; font-weight: 850; color: var(--ink); }
+.wizard-form > fieldset > p { margin: 6px 0 20px; }
+.wizard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.wizard-grid label { display: grid; align-content: start; gap: 7px; font-size: 13px; font-weight: 750; color: var(--ink); }
+.wizard-grid .full-field { grid-column: 1 / -1; }
+.wizard-grid textarea { resize: vertical; min-height: 100px; }
+.wizard-form .map-picker { margin-top: 18px; }
+.wizard-upload { min-height: 190px; border: 1.5px dashed #b9aecf; border-radius: 18px; background: #faf8ff; display: grid; place-content: center; justify-items: center; gap: 7px; padding: 24px; text-align: center; cursor: pointer; }
+.wizard-upload > svg { font-size: 34px; color: var(--brand); }
+.wizard-upload > span { color: var(--muted); font-size: 12px; }
+.wizard-upload input { width: auto; max-width: 100%; margin-top: 6px; }
+.wizard-image-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+.wizard-image-list > div { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+.wizard-image-list span { color: var(--brand); font-size: 11px; font-weight: 850; }
+.wizard-image-list strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.wizard-image-list small { color: var(--muted); }
+.wizard-review { margin-top: 18px; border-radius: 15px; background: #edf4ff; padding: 15px 18px; }
+.wizard-review h3 { margin: 0 0 7px; font-size: 15px; }
+.wizard-review ul { margin: 0; padding-inline-start: 20px; color: var(--muted); font-size: 13px; line-height: 1.8; }
+.wizard-actions { border-top: 1px solid var(--border); padding: 15px 22px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wizard-actions button { display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 900px) { .wizard-layout { grid-template-columns: 1fr; } .wizard-steps { position: static; grid-template-columns: repeat(4, 1fr); } .wizard-steps button { justify-content: center; padding: 8px; } .wizard-steps button div { display: none; } }
+@media (max-width: 600px) { .wizard-grid { grid-template-columns: 1fr; } .wizard-grid .full-field { grid-column: auto; } .wizard-form > fieldset { padding: 19px 15px; } .wizard-image-list { grid-template-columns: 1fr; } }
+
 /* Location and agency settings */
 .map-picker {
   grid-column: 1 / -1;

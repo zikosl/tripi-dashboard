@@ -135,6 +135,15 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 .wizard-form > fieldset > legend { font-size: 19px; font-weight: 600; }
 .wizard-grid { gap: 12px; }
 .wizard-grid label { gap: 5px; font-size: 11px; font-weight: 500; }
+.wizard-grid textarea { width: 100%; min-height: 104px; max-height: 220px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.6; resize: vertical; box-shadow: none; }
+.wizard-grid textarea::placeholder { color: #a0a2aa; }
+.wizard-grid textarea:hover { border-color: #c8cbd2; }
+.wizard-grid textarea:focus { border-color: #8ab2ee; outline: none; box-shadow: 0 0 0 3px var(--soft-blue); }
+.wizard-grid textarea[dir='rtl'] { text-align: right; }
+.wizard-grid textarea[dir='ltr'] { text-align: left; }
+.wizard-existing-images { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.wizard-existing-images a { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--brand); font-size: 11px; text-decoration: none; }
+.wizard-loading { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--muted); }
 .wizard-upload { min-height: 165px; border-radius: 12px; background: #fafafa; }
 .wizard-actions { padding: 12px 18px; }
 

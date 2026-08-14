@@ -566,6 +566,8 @@ export function DashboardSection({
             onAction={
               exportable
                 ? exportRows
+                : section === 'trips'
+                  ? () => window.location.assign(`/${ar ? 'ar' : 'en'}/${role}/trips/new`)
                 : () => {
                     setError(null);
                     setEditing(null);
@@ -705,6 +707,10 @@ export function DashboardSection({
                             <button
                               className="row-action secondary-action"
                               onClick={() => {
+                                if (section === 'trips') {
+                                  window.location.assign(`/${ar ? 'ar' : 'en'}/${role}/trips/${row.id}/edit`);
+                                  return;
+                                }
                                 setError(null);
                                 setEditing(row);
                                 setDepartureWilaya(

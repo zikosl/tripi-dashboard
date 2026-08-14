@@ -144,6 +144,18 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 .wizard-existing-images { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .wizard-existing-images a { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--brand); font-size: 11px; text-decoration: none; }
 .wizard-loading { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--muted); }
+.traveler-dialog-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 18px; background: rgba(20,22,28,.28); backdrop-filter: blur(2px); }
+.traveler-dialog { width: min(460px, 100%); padding: 0; overflow: hidden; border-radius: 15px; box-shadow: 0 22px 70px rgba(20,22,30,.18); }
+.traveler-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 17px 18px 14px; border-bottom: 1px solid var(--border); }
+.traveler-dialog h3 { margin: 3px 0 0; font-size: 17px; font-weight: 600; }
+.traveler-dialog form { display: grid; gap: 16px; padding: 17px 18px 18px; }
+.traveler-dialog-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.traveler-dialog-grid label { display: grid; gap: 5px; color: #5f6169; font-size: 11px; font-weight: 500; }
+.traveler-dialog-grid .full-field { grid-column: 1/-1; }
+.traveler-dialog-grid input, .traveler-dialog-grid select { width: 100%; min-height: 41px; margin: 0; padding: 8px 10px; }
+.traveler-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+[dir='rtl'] .traveler-dialog footer { justify-content: flex-start; }
+@media (max-width: 520px) { .traveler-dialog-grid { grid-template-columns: 1fr; } .traveler-dialog-grid .full-field { grid-column: auto; } .traveler-dialog footer > button { flex: 1; } }
 .wizard-upload { min-height: 165px; border-radius: 12px; background: #fafafa; }
 .wizard-actions { padding: 12px 18px; }
 

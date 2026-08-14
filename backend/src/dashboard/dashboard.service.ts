@@ -108,6 +108,25 @@ export class DashboardService {
     return item;
   }
 
+  async updateAgencyLocation(
+    user: AuthUser,
+    input: {
+      agencyWilaya: string;
+      agencyCity: string;
+      agencyAddress: string;
+      agencyLatitude: number;
+      agencyLongitude: number;
+    },
+  ) {
+    const organizerId = await this.organizer(user, true);
+    const item = await this.db.organizer.update({
+      where: { id: organizerId },
+      data: input,
+    });
+    await this.audit(user, 'UPDATE', 'AgencyLocation', organizerId, input);
+    return item;
+  }
+
   async createCategory(
     user: AuthUser,
     input: { slug: string; nameAr: string; nameEn: string; icon?: string },
@@ -287,9 +306,16 @@ export class DashboardService {
       slug: string;
       categoryId: string;
       destinationId: string;
+      departureWilaya: string;
       departureCity: string;
-      startAt: string;
-      endAt: string;
+      departureAddress: string;
+      departureLatitude: number;
+      departureLongitude: number;
+      departureInstructions?: string;
+      departureDate: string;
+      departureTime: string;
+      durationDays: number;
+      durationNights: number;
       bookingDeadline: string;
       pricePerPerson: number;
       totalSeats: number;
@@ -313,8 +339,8 @@ export class DashboardService {
       throw new BadRequestException(
         'A valid category and destination are required.',
       );
-    const startAt = validDate(input.startAt);
-    const endAt = validDate(input.endAt);
+    const startAt = tripStart(input.departureDate, input.departureTime);
+    const endAt = new Date(startAt.getTime() + input.durationDays * 86_400_000);
     const bookingDeadline = validDate(input.bookingDeadline);
     if (!(bookingDeadline < startAt && startAt < endAt))
       throw new BadRequestException(
@@ -326,10 +352,19 @@ export class DashboardService {
         categoryId: input.categoryId,
         destinationId: input.destinationId,
         slug: slugify(input.slug),
+        departureWilaya: input.departureWilaya,
         departureCity: input.departureCity,
+        departureAddress: input.departureAddress,
+        departureLatitude: input.departureLatitude,
+        departureLongitude: input.departureLongitude,
+        departureInstructions: input.departureInstructions,
+        destinationWilaya: destination.stateOrProvince,
+        destinationCity: destination.city,
         destinationNameSnapshot: destination.city,
         startAt,
         endAt,
+        durationDays: input.durationDays,
+        durationNights: Math.min(input.durationNights, input.durationDays),
         bookingDeadline,
         pricePerPerson: input.pricePerPerson,
         totalSeats: input.totalSeats,
@@ -365,9 +400,16 @@ export class DashboardService {
       titleEn?: string;
       descriptionAr?: string;
       descriptionEn?: string;
+      departureWilaya?: string;
       departureCity?: string;
-      startAt?: string;
-      endAt?: string;
+      departureAddress?: string;
+      departureLatitude?: number;
+      departureLongitude?: number;
+      departureInstructions?: string;
+      departureDate?: string;
+      departureTime?: string;
+      durationDays?: number;
+      durationNights?: number;
       bookingDeadline?: string;
       pricePerPerson?: number;
       totalSeats?: number;
@@ -387,12 +429,38 @@ export class DashboardService {
       throw new BadRequestException(
         'Capacity cannot be lower than reserved seats.',
       );
+    const currentDate = existing.startAt.toISOString().slice(0, 10);
+    const currentTime = new Intl.DateTimeFormat('en-GB', {
+      timeZone: existing.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(existing.startAt);
+    const startAt =
+      input.departureDate || input.departureTime
+        ? tripStart(
+            input.departureDate ?? currentDate,
+            input.departureTime ?? currentTime,
+          )
+        : existing.startAt;
+    const durationDays = input.durationDays ?? existing.durationDays;
+    const endAt = new Date(startAt.getTime() + durationDays * 86_400_000);
     const item = await this.db.trip.update({
       where: { id },
       data: {
+        departureWilaya: input.departureWilaya,
         departureCity: input.departureCity,
-        startAt: input.startAt ? validDate(input.startAt) : undefined,
-        endAt: input.endAt ? validDate(input.endAt) : undefined,
+        departureAddress: input.departureAddress,
+        departureLatitude: input.departureLatitude,
+        departureLongitude: input.departureLongitude,
+        departureInstructions: input.departureInstructions,
+        startAt,
+        endAt,
+        durationDays,
+        durationNights:
+          input.durationNights === undefined
+            ? existing.durationNights
+            : Math.min(input.durationNights, durationDays),
         bookingDeadline: input.bookingDeadline
           ? validDate(input.bookingDeadline)
           : undefined,
@@ -1077,6 +1145,23 @@ export class DashboardService {
         };
       case 'analytics':
         return this.analytics(organizerId);
+      case 'settings':
+        return {
+          items: [
+            await this.db.organizer.findUniqueOrThrow({
+              where: { id: organizerId },
+              select: {
+                id: true,
+                name: true,
+                agencyWilaya: true,
+                agencyCity: true,
+                agencyAddress: true,
+                agencyLatitude: true,
+                agencyLongitude: true,
+              },
+            }),
+          ],
+        };
       default:
         throw new NotFoundException('Dashboard section not found.');
     }
@@ -1179,6 +1264,13 @@ function validDate(value: string) {
   if (Number.isNaN(date.getTime()))
     throw new BadRequestException('A valid date is required.');
   return date;
+}
+function tripStart(date: string, time: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time))
+    throw new BadRequestException(
+      'A valid departure date and time are required.',
+    );
+  return validDate(`${date}T${time}:00+01:00`);
 }
 function assertEnum(value: string, values: object): void {
   if (!Object.values(values).includes(value))

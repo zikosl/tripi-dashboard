@@ -147,6 +147,11 @@ model Organizer {
   phone              String?
   address            String?
   city               String?
+  agencyWilaya       String?
+  agencyCity         String?
+  agencyAddress      String?
+  agencyLatitude     Decimal?          @db.Decimal(10, 7)
+  agencyLongitude    Decimal?          @db.Decimal(10, 7)
   status             OrganizerStatus   @default(PENDING)
   commissionRate     Decimal           @default(0) @db.Decimal(5, 2)
   defaultLocale      Locale            @default(EN)
@@ -231,12 +236,18 @@ model Trip {
   destinationId           String
   slug                    String            @unique
   departureCity           String
+  departureWilaya         String?
   departureAddress        String?
   departureLatitude       Decimal?          @db.Decimal(10, 7)
   departureLongitude      Decimal?          @db.Decimal(10, 7)
+  departureInstructions   String?
+  destinationWilaya       String?
+  destinationCity         String?
   destinationNameSnapshot String
   startAt                 DateTime
   endAt                   DateTime
+  durationDays            Int               @default(1)
+  durationNights          Int               @default(0)
   timezone                String            @default("Africa/Algiers")
   bookingDeadline         DateTime
   pricePerPerson          Decimal           @db.Decimal(12, 2)
@@ -262,6 +273,9 @@ model Trip {
 
   @@index([organizerId, status])
   @@index([status, startAt])
+  @@index([departureWilaya, departureCity])
+  @@index([destinationWilaya, destinationCity])
+  @@index([durationDays])
 }
 
 model TripTranslation {

@@ -15,6 +15,7 @@ import {
   IoTrashOutline,
 } from 'react-icons/io5';
 import { AsyncButton } from './async-button';
+import { LocationMapPicker } from './location-map-picker';
 
 type Metric = { label: string; value: string };
 type Item = Record<string, unknown>;
@@ -28,6 +29,12 @@ type CatalogOption = {
   name?: string;
   translations?: Array<{ locale: string; name?: string; title?: string }>;
   city?: string;
+};
+type WilayaOption = {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  cities: Array<{ nameEn: string; nameAr: string }>;
 };
 
 const createFields: Record<string, Field[]> = {
@@ -71,18 +78,33 @@ const createFields: Record<string, Field[]> = {
       'slug',
       'categoryId',
       'destinationId',
+      'departureWilaya',
       'departureCity',
+      'departureAddress',
+      'departureInstructions',
     ]),
     {
-      name: 'startAt',
-      label: 'Start date',
-      type: 'datetime-local',
+      name: 'departureDate',
+      label: 'Departure date',
+      type: 'date',
       required: true,
     },
     {
-      name: 'endAt',
-      label: 'End date',
-      type: 'datetime-local',
+      name: 'departureTime',
+      label: 'Departure time',
+      type: 'time',
+      required: true,
+    },
+    {
+      name: 'durationDays',
+      label: 'Duration days',
+      type: 'number',
+      required: true,
+    },
+    {
+      name: 'durationNights',
+      label: 'Duration nights',
+      type: 'number',
       required: true,
     },
     {
@@ -114,18 +136,33 @@ const createFields: Record<string, Field[]> = {
       'organizerId',
       'categoryId',
       'destinationId',
+      'departureWilaya',
       'departureCity',
+      'departureAddress',
+      'departureInstructions',
     ]),
     {
-      name: 'startAt',
-      label: 'Start date',
-      type: 'datetime-local',
+      name: 'departureDate',
+      label: 'Departure date',
+      type: 'date',
       required: true,
     },
     {
-      name: 'endAt',
-      label: 'End date',
-      type: 'datetime-local',
+      name: 'departureTime',
+      label: 'Departure time',
+      type: 'time',
+      required: true,
+    },
+    {
+      name: 'durationDays',
+      label: 'Duration days',
+      type: 'number',
+      required: true,
+    },
+    {
+      name: 'durationNights',
+      label: 'Duration nights',
+      type: 'number',
       required: true,
     },
     {
@@ -180,10 +217,15 @@ const editFields: Record<string, Field[]> = {
       'titleEn',
       'descriptionAr',
       'descriptionEn',
+      'departureWilaya',
       'departureCity',
+      'departureAddress',
+      'departureInstructions',
     ]),
-    { name: 'startAt', label: 'Start date', type: 'datetime-local' },
-    { name: 'endAt', label: 'End date', type: 'datetime-local' },
+    { name: 'departureDate', label: 'Departure date', type: 'date' },
+    { name: 'departureTime', label: 'Departure time', type: 'time' },
+    { name: 'durationDays', label: 'Duration days', type: 'number' },
+    { name: 'durationNights', label: 'Duration nights', type: 'number' },
     {
       name: 'bookingDeadline',
       label: 'Booking deadline',
@@ -228,6 +270,8 @@ export function DashboardSection({
   const [editing, setEditing] = useState<Row | null>(null);
   const [preview, setPreview] = useState<Row | null>(null);
   const [bookingSeats, setBookingSeats] = useState(1);
+  const [departureWilaya, setDepartureWilaya] = useState('');
+  const [agencyLocation, setAgencyLocation] = useState<Item | undefined>();
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<{
@@ -235,7 +279,14 @@ export function DashboardSection({
     destinations: CatalogOption[];
     organizers: CatalogOption[];
     trips: CatalogOption[];
-  }>({ categories: [], destinations: [], organizers: [], trips: [] });
+    wilayas: WilayaOption[];
+  }>({
+    categories: [],
+    destinations: [],
+    organizers: [],
+    trips: [],
+    wilayas: [],
+  });
   const key = `${role}/${section}`;
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
 
@@ -294,20 +345,30 @@ export function DashboardSection({
       Promise.all([
         api<CatalogOption[]>(`${apiUrl}/public/categories`),
         api<CatalogOption[]>(`${apiUrl}/public/destinations`),
+        api<{ wilayas: WilayaOption[] }>(`${apiUrl}/public/locations`),
         role === 'admin'
           ? api<{ items: CatalogOption[] }>(
               `${apiUrl}/dashboard/admin/organizers`,
             ).then((value) => value.items)
           : Promise.resolve([]),
+        role === 'organizer'
+          ? api<{ items: Item[] }>(
+              `${apiUrl}/dashboard/organizer/settings`,
+            ).then((value) => value.items[0])
+          : Promise.resolve(undefined),
       ])
-        .then(([categories, destinations, organizers]) =>
+        .then(([categories, destinations, locations, organizers, agency]) => {
+          setAgencyLocation(agency);
+          if (!editing && agency?.agencyWilaya)
+            setDepartureWilaya(String(agency.agencyWilaya));
           setCatalog((value) => ({
             ...value,
             categories,
             destinations,
             organizers,
-          })),
-        )
+            wilayas: locations.wilayas,
+          }));
+        })
         .catch((cause) => setError(message(cause, ar)));
     }
     if (section === 'bookings') {
@@ -348,6 +409,10 @@ export function DashboardSection({
       'totalSeats',
       'seatCount',
       'commissionRate',
+      'durationDays',
+      'durationNights',
+      'departureLatitude',
+      'departureLongitude',
     ])
       if (name in body) body[name] = Number(body[name]);
     if (section === 'bookings' && !editing) {
@@ -459,6 +524,9 @@ export function DashboardSection({
   }
   const formFields = editing ? editFields[section] : createFields[key];
   const exportable = section === 'travelers';
+  const selectedDepartureWilaya = catalog.wilayas.find(
+    (item) => item.nameEn === departureWilaya,
+  );
 
   return (
     <>
@@ -476,6 +544,7 @@ export function DashboardSection({
                 : () => {
                     setError(null);
                     setEditing(null);
+                    setDepartureWilaya('');
                     setModal(true);
                   }
             }
@@ -610,6 +679,9 @@ export function DashboardSection({
                               onClick={() => {
                                 setError(null);
                                 setEditing(row);
+                                setDepartureWilaya(
+                                  String(row.item?.departureWilaya ?? ''),
+                                );
                                 setModal(true);
                               }}
                               type="button"
@@ -742,22 +814,47 @@ export function DashboardSection({
                       ar={ar}
                       disabled={saving}
                     />
-                  ) : field.name === 'departureCity' ? (
-                    <Select
-                      name={field.name}
-                      options={catalog.destinations}
-                      placeholder={
-                        ar ? 'اختر نقطة الانطلاق' : 'Select a departure point'
-                      }
-                      ar={ar}
+                  ) : field.name === 'departureWilaya' ? (
+                    <select
                       disabled={saving}
-                      valueKey="city"
-                      defaultValue={
-                        editing
-                          ? editValue(editing.item, field.name)
-                          : undefined
+                      name={field.name}
+                      onChange={(event) =>
+                        setDepartureWilaya(event.target.value)
                       }
-                    />
+                      required
+                      value={departureWilaya}
+                    >
+                      <option value="">
+                        {ar ? 'اختر الولاية' : 'Select wilaya'}
+                      </option>
+                      {catalog.wilayas.map((wilaya) => (
+                        <option key={wilaya.code} value={wilaya.nameEn}>
+                          {ar ? wilaya.nameAr : wilaya.nameEn}
+                        </option>
+                      ))}
+                    </select>
+                  ) : field.name === 'departureCity' ? (
+                    <>
+                      <input
+                        defaultValue={
+                          editing
+                            ? editValue(editing.item, field.name)
+                            : String(agencyLocation?.agencyCity ?? '')
+                        }
+                        disabled={saving}
+                        list="departure-cities"
+                        name={field.name}
+                        required
+                      />
+                      <datalist id="departure-cities">
+                        {selectedDepartureWilaya?.cities.map((city) => (
+                          <option
+                            key={city.nameEn}
+                            value={ar ? city.nameAr : city.nameEn}
+                          />
+                        ))}
+                      </datalist>
+                    </>
                   ) : field.name === 'organizerId' ? (
                     <Select
                       name={field.name}
@@ -806,10 +903,22 @@ export function DashboardSection({
                       defaultValue={
                         editing
                           ? editValue(editing.item, field.name)
-                          : undefined
+                          : field.name === 'departureAddress'
+                            ? String(agencyLocation?.agencyAddress ?? '')
+                            : field.name === 'durationDays'
+                              ? '1'
+                              : field.name === 'durationNights'
+                                ? '0'
+                                : undefined
                       }
                       disabled={saving}
-                      min={field.name === 'seatCount' ? 1 : undefined}
+                      min={
+                        ['seatCount', 'durationDays'].includes(field.name)
+                          ? 1
+                          : field.name === 'durationNights'
+                            ? 0
+                            : undefined
+                      }
                       name={field.name}
                       onChange={
                         field.name === 'seatCount'
@@ -825,6 +934,25 @@ export function DashboardSection({
                   )}
                 </label>
               ))}
+              {section === 'trips' && (
+                <LocationMapPicker
+                  ar={ar}
+                  latitudeName="departureLatitude"
+                  longitudeName="departureLongitude"
+                  defaultLatitude={
+                    Number(
+                      editing?.item?.departureLatitude ??
+                        agencyLocation?.agencyLatitude,
+                    ) || undefined
+                  }
+                  defaultLongitude={
+                    Number(
+                      editing?.item?.departureLongitude ??
+                        agencyLocation?.agencyLongitude,
+                    ) || undefined
+                  }
+                />
+              )}
               {section === 'bookings' && !editing && (
                 <fieldset className="travelers-fields">
                   <legend>
@@ -1265,6 +1393,13 @@ function translated(value: string, ar: boolean) {
     'Category Id': 'معرف التصنيف',
     'Destination Id': 'معرف الوجهة',
     'Departure City': 'مدينة الانطلاق',
+    'Departure Wilaya': 'ولاية الانطلاق',
+    'Departure Address': 'عنوان نقطة الالتقاء',
+    'Departure Instructions': 'تعليمات نقطة الالتقاء',
+    'Departure date': 'تاريخ الانطلاق',
+    'Departure time': 'وقت الانطلاق',
+    'Duration days': 'عدد الأيام',
+    'Duration nights': 'عدد الليالي',
     'Start date': 'تاريخ البداية',
     'End date': 'تاريخ النهاية',
     'Booking deadline': 'آخر أجل للحجز',
@@ -1355,6 +1490,20 @@ function editValue(item: Item | undefined, name: string) {
       ?.description,
   };
   const value = map[name] ?? item[name] ?? '';
+  if (name === 'departureDate' && item.startAt)
+    return new Intl.DateTimeFormat('sv-SE', {
+      timeZone: String(item.timezone ?? 'Africa/Algiers'),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(String(item.startAt)));
+  if (name === 'departureTime' && item.startAt)
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: String(item.timezone ?? 'Africa/Algiers'),
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(String(item.startAt)));
   if (['startAt', 'endAt', 'bookingDeadline'].includes(name) && value)
     return new Date(String(value)).toISOString().slice(0, 16);
   return String(value);

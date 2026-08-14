@@ -1,0 +1,175 @@
+'use client';
+
+import { FormEvent, useEffect, useState } from 'react';
+import { IoCheckmarkCircleOutline, IoLocationOutline } from 'react-icons/io5';
+import { LocationMapPicker } from './location-map-picker';
+
+type Wilaya = {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  cities: Array<{ nameEn: string; nameAr: string }>;
+};
+type Agency = {
+  agencyWilaya?: string;
+  agencyCity?: string;
+  agencyAddress?: string;
+  agencyLatitude?: string;
+  agencyLongitude?: string;
+};
+
+export function AgencySettings({ ar }: { ar: boolean }) {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
+  const [agency, setAgency] = useState<Agency>();
+  const [wilayas, setWilayas] = useState<Wilaya[]>([]);
+  const [wilaya, setWilaya] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const selected = wilayas.find(
+    (item) => item.nameEn === wilaya || item.nameAr === wilaya,
+  );
+
+  useEffect(() => {
+    const token = sessionStorage.getItem('tripi.accessToken');
+    Promise.all([
+      fetch(`${apiUrl}/public/locations`).then((response) => response.json()),
+      fetch(`${apiUrl}/dashboard/organizer/settings`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((response) => response.json()),
+    ]).then(([locations, settings]) => {
+      setWilayas(locations.data?.wilayas ?? locations.wilayas ?? []);
+      const value = settings.data?.items?.[0] ?? settings.items?.[0];
+      setAgency(value);
+      setWilaya(value?.agencyWilaya ?? '');
+    });
+  }, [apiUrl]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setSaved(false);
+    const body: Record<string, unknown> = Object.fromEntries(
+      new FormData(event.currentTarget),
+    );
+    body.agencyLatitude = Number(body.agencyLatitude);
+    body.agencyLongitude = Number(body.agencyLongitude);
+    const token = sessionStorage.getItem('tripi.accessToken');
+    const response = await fetch(
+      `${apiUrl}/dashboard/organizer/settings/location`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    setSaving(false);
+    if (!response.ok) throw new Error('Could not save agency location.');
+    setSaved(true);
+  }
+
+  return (
+    <>
+      <header className="page-header">
+        <div>
+          <span className="section-kicker">Tripi Organizer</span>
+          <h1>{ar ? 'موقع الوكالة' : 'Agency location'}</h1>
+          <p className="muted">
+            {ar
+              ? 'سيتم اقتراح هذا الموقع تلقائيًا كنقطة انطلاق عند إنشاء رحلة.'
+              : 'This location will be suggested automatically when creating a trip.'}
+          </p>
+        </div>
+      </header>
+      <form
+        className="card settings-form"
+        onSubmit={(event) => void save(event)}
+      >
+        <div className="settings-heading">
+          <IoLocationOutline />
+          <div>
+            <h2>{ar ? 'العنوان الافتراضي' : 'Default departure address'}</h2>
+            <p className="muted">
+              {ar
+                ? 'يمكن تغييره لكل رحلة.'
+                : 'It can be changed for each trip.'}
+            </p>
+          </div>
+        </div>
+        <div className="settings-grid">
+          <label>
+            {ar ? 'الولاية' : 'Wilaya'}
+            <select
+              name="agencyWilaya"
+              required
+              value={wilaya}
+              onChange={(event) => setWilaya(event.target.value)}
+            >
+              <option value="">{ar ? 'اختر الولاية' : 'Select wilaya'}</option>
+              {wilayas.map((item) => (
+                <option key={item.code} value={item.nameEn}>
+                  {ar ? item.nameAr : item.nameEn}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {ar ? 'المدينة / البلدية' : 'City / commune'}
+            <input
+              defaultValue={agency?.agencyCity}
+              list="agency-cities"
+              name="agencyCity"
+              required
+            />
+            <datalist id="agency-cities">
+              {selected?.cities.map((city) => (
+                <option
+                  key={city.nameEn}
+                  value={ar ? city.nameAr : city.nameEn}
+                />
+              ))}
+            </datalist>
+          </label>
+          <label className="full-field">
+            {ar ? 'العنوان' : 'Address'}
+            <input
+              defaultValue={agency?.agencyAddress}
+              name="agencyAddress"
+              placeholder={
+                ar
+                  ? 'اسم الشارع أو نقطة معروفة'
+                  : 'Street or recognizable landmark'
+              }
+              required
+            />
+          </label>
+        </div>
+        {agency && (
+          <LocationMapPicker
+            ar={ar}
+            latitudeName="agencyLatitude"
+            longitudeName="agencyLongitude"
+            defaultLatitude={Number(agency.agencyLatitude) || undefined}
+            defaultLongitude={Number(agency.agencyLongitude) || undefined}
+          />
+        )}
+        <button className="settings-save" disabled={saving} type="submit">
+          {saved && <IoCheckmarkCircleOutline />}
+          {saving
+            ? ar
+              ? 'جارٍ الحفظ…'
+              : 'Saving…'
+            : saved
+              ? ar
+                ? 'تم الحفظ'
+                : 'Saved'
+              : ar
+                ? 'حفظ الموقع'
+                : 'Save location'}
+        </button>
+      </form>
+    </>
+  );
+}

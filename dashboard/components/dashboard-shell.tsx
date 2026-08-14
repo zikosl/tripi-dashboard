@@ -10,6 +10,7 @@ import {
   IoLogOutOutline,
   IoPeopleOutline,
   IoShapesOutline,
+  IoSettingsOutline,
 } from 'react-icons/io5';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -33,6 +34,7 @@ const navigation = {
   organizer: [
     ['trips', 'الرحلات', 'Trips', IoBookOutline],
     ['bookings', 'الحجوزات', 'Bookings', IoCalendarClearOutline],
+    ['settings', 'إعدادات الوكالة', 'Agency settings', IoSettingsOutline],
   ],
 } as const;
 

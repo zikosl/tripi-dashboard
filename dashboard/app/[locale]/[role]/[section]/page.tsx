@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { DashboardShell } from '../../../../components/dashboard-shell';
 import { DashboardSection } from '../../../../components/dashboard-section';
+import { AgencySettings } from '../../../../components/agency-settings';
 
 type Copy = { ar: string; en: string };
 type Section = {
@@ -313,6 +314,15 @@ const sections: Record<'admin' | 'organizer', Record<string, Section>> = {
         ['Oran Coast Weekend', '11', '69%', '102,000 DZD'],
       ],
     },
+    settings: {
+      title: c('إعدادات الوكالة', 'Agency settings'),
+      description: c(
+        'احفظ موقع الوكالة الافتراضي لإعادة استخدامه في الرحلات.',
+        'Save the default agency location and reuse it when creating trips.',
+      ),
+      columns: [],
+      rows: [],
+    },
   },
 };
 
@@ -334,7 +344,7 @@ export default async function SectionPage({
   const allowed =
     role === 'admin'
       ? ['trips', 'bookings', 'organizers', 'categories', 'destinations']
-      : ['trips', 'bookings'];
+      : ['trips', 'bookings', 'settings'];
   if (!allowed.includes(section)) notFound();
   const page = sections[role][section];
   if (!page) notFound();
@@ -342,19 +352,23 @@ export default async function SectionPage({
 
   return (
     <DashboardShell locale={locale} role={role}>
-      <DashboardSection
-        action={page.action ? value(page.action, ar) : undefined}
-        ar={ar}
-        columns={page.columns.map((column) => value(column, ar))}
-        description={value(page.description, ar)}
-        metrics={page.metrics?.map(([label, metric]) => ({
-          label: value(label, ar),
-          value: metric,
-        }))}
-        role={role}
-        section={section}
-        title={value(page.title, ar)}
-      />
+      {role === 'organizer' && section === 'settings' ? (
+        <AgencySettings ar={ar} />
+      ) : (
+        <DashboardSection
+          action={page.action ? value(page.action, ar) : undefined}
+          ar={ar}
+          columns={page.columns.map((column) => value(column, ar))}
+          description={value(page.description, ar)}
+          metrics={page.metrics?.map(([label, metric]) => ({
+            label: value(label, ar),
+            value: metric,
+          }))}
+          role={role}
+          section={section}
+          title={value(page.title, ar)}
+        />
+      )}
     </DashboardShell>
   );
 }

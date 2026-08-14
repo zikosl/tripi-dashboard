@@ -40,6 +40,13 @@ class UpdateOrganizerDto {
   @IsOptional() @IsString() city?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100) commissionRate?: number;
 }
+class UpdateAgencyLocationDto {
+  @IsString() agencyWilaya!: string;
+  @IsString() agencyCity!: string;
+  @IsString() agencyAddress!: string;
+  @IsNumber() @Min(-90) @Max(90) agencyLatitude!: number;
+  @IsNumber() @Min(-180) @Max(180) agencyLongitude!: number;
+}
 class CreateCatalogDto {
   @IsString() @MinLength(2) slug!: string;
   @IsString() @MinLength(1) nameAr!: string;
@@ -64,9 +71,16 @@ class CreateTripDto {
   @IsString() slug!: string;
   @IsString() categoryId!: string;
   @IsString() destinationId!: string;
+  @IsString() departureWilaya!: string;
   @IsString() departureCity!: string;
-  @IsString() startAt!: string;
-  @IsString() endAt!: string;
+  @IsString() departureAddress!: string;
+  @IsNumber() @Min(-90) @Max(90) departureLatitude!: number;
+  @IsNumber() @Min(-180) @Max(180) departureLongitude!: number;
+  @IsOptional() @IsString() departureInstructions?: string;
+  @IsString() departureDate!: string;
+  @IsString() departureTime!: string;
+  @IsNumber() @Min(1) @Max(365) durationDays!: number;
+  @IsNumber() @Min(0) @Max(364) durationNights!: number;
   @IsString() bookingDeadline!: string;
   @IsNumber() @Min(0) pricePerPerson!: number;
   @IsNumber() @Min(1) totalSeats!: number;
@@ -77,9 +91,16 @@ class UpdateTripDto {
   @IsOptional() @IsString() titleEn?: string;
   @IsOptional() @IsString() descriptionAr?: string;
   @IsOptional() @IsString() descriptionEn?: string;
+  @IsOptional() @IsString() departureWilaya?: string;
   @IsOptional() @IsString() departureCity?: string;
-  @IsOptional() @IsString() startAt?: string;
-  @IsOptional() @IsString() endAt?: string;
+  @IsOptional() @IsString() departureAddress?: string;
+  @IsOptional() @IsNumber() @Min(-90) @Max(90) departureLatitude?: number;
+  @IsOptional() @IsNumber() @Min(-180) @Max(180) departureLongitude?: number;
+  @IsOptional() @IsString() departureInstructions?: string;
+  @IsOptional() @IsString() departureDate?: string;
+  @IsOptional() @IsString() departureTime?: string;
+  @IsOptional() @IsNumber() @Min(1) @Max(365) durationDays?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(364) durationNights?: number;
   @IsOptional() @IsString() bookingDeadline?: string;
   @IsOptional() @IsNumber() @Min(0) pricePerPerson?: number;
   @IsOptional() @IsNumber() @Min(1) totalSeats?: number;
@@ -160,6 +181,12 @@ export class DashboardController {
     @Body() dto: UpdateOrganizerDto,
   ) {
     return this.dashboard.updateOrganizer(user, id, dto);
+  }
+  @Patch('organizer/settings/location') updateAgencyLocation(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateAgencyLocationDto,
+  ) {
+    return this.dashboard.updateAgencyLocation(user, dto);
   }
   @Post('admin/categories') createCategory(
     @CurrentUser() user: AuthUser,

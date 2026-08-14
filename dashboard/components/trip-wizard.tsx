@@ -13,6 +13,7 @@ import {
 } from 'react-icons/io5';
 import { LocationMapPicker } from './location-map-picker';
 import { SelectField, TextAreaField, TextField } from './ui/form-controls';
+import { DatePickerField, TimePickerField } from './ui/schedule-controls';
 
 type Item = Record<string, unknown>;
 type Wilaya = {
@@ -174,8 +175,8 @@ export function TripWizard({
             <legend>{ar ? 'الموعد والسعة والأسعار' : 'Schedule, capacity, and pricing'}</legend>
             <p className="muted">{ar ? 'افصل التاريخ عن الوقت وحدد مدة الرحلة.' : 'Keep date and time separate and define the trip duration.'}</p>
             <div className="wizard-grid">
-              <TextField label={ar ? 'تاريخ الانطلاق' : 'Departure date'} name="departureDate" type="date" defaultValue={dateValue(trip?.startAt)} />
-              <TextField label={ar ? 'وقت الانطلاق' : 'Departure time'} name="departureTime" type="time" defaultValue={timeValue(trip?.startAt)} />
+              <DatePickerField ar={ar} label={ar ? 'تاريخ الانطلاق' : 'Departure date'} name="departureDate" defaultValue={dateValue(trip?.startAt)} min={!editing ? dateValue(new Date()) : undefined} />
+              <TimePickerField ar={ar} label={ar ? 'وقت الانطلاق' : 'Departure time'} name="departureTime" defaultValue={timeValue(trip?.startAt)} />
               <TextField label={ar ? 'عدد الأيام' : 'Duration days'} name="durationDays" type="number" min="1" defaultValue={String(trip?.durationDays ?? 1)} />
               <TextField label={ar ? 'عدد الليالي' : 'Duration nights'} name="durationNights" type="number" min="0" defaultValue={String(trip?.durationNights ?? 0)} />
               <TextField label={ar ? 'آخر أجل للحجز' : 'Booking deadline'} name="bookingDeadline" type="datetime-local" defaultValue={dateTimeValue(trip?.bookingDeadline)} />

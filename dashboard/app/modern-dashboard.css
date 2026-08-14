@@ -109,6 +109,26 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 [dir='ltr'] .ds-control { text-align: left; }
 .ds-control[dir='ltr'] { text-align: left; }
 .ds-control[dir='rtl'] { text-align: right; }
+
+/* Shared schedule controls */
+.schedule-field, .time-field-shell { min-width: 0; }
+.date-control-shell { position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; min-height: 44px; border: 1px solid #dfe1e6; border-radius: 10px; background: #fff; transition: border-color .15s ease, box-shadow .15s ease; }
+.date-control-shell:focus-within { border-color: #82abe9; box-shadow: 0 0 0 3px var(--soft-blue); }
+.date-control-shell > svg { position: absolute; z-index: 2; inset-inline-start: 12px; width: 16px; height: 16px; color: var(--brand); pointer-events: none; }
+.date-control { min-height: 42px; padding-inline-start: 38px; border: 0; background: transparent; box-shadow: none; }
+.date-control:hover, .date-control:focus { border: 0; box-shadow: none; }
+.date-control::-webkit-calendar-picker-indicator { width: 0; height: 0; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+.date-control-shell > button { min-height: 30px; margin-inline-end: 6px; padding: 5px 9px; border: 0; border-radius: 7px; background: var(--soft-blue); color: var(--brand); font-size: 10px; font-weight: 600; box-shadow: none; }
+.date-control-shell > button:hover { background: #e2edff; box-shadow: none; }
+.schedule-readable { min-height: 17px; color: var(--muted); font-size: 10px; font-weight: 400; }
+.schedule-readable.has-value { color: #4f6685; }
+.date-shortcuts { display: flex; flex-wrap: wrap; gap: 5px; }
+.date-shortcuts button { min-height: 27px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: #6f727b; font-size: 9px; font-weight: 500; box-shadow: none; }
+.date-shortcuts button:hover, .date-shortcuts button.active { border-color: #a8c6f2; background: var(--soft-blue); color: var(--brand); box-shadow: none; }
+.time-field-shell { position: relative; display: grid; gap: 4px; }
+.time-field-icon { position: absolute; z-index: 3; inset-inline-start: 12px; top: 34px; width: 16px; height: 16px; color: var(--brand); pointer-events: none; }
+.time-field-shell .ds-select { padding-inline-start: 38px; }
+.schedule-hint { color: var(--muted); font-size: 10px; line-height: 1.4; }
 .settings-form { max-width: 980px; padding: 20px; }
 .settings-heading > svg { width: 28px; height: 28px; padding: 6px; border-radius: 8px; background: var(--soft-blue); color: var(--brand); }
 .settings-heading h2 { font-size: 16px; }
@@ -117,6 +137,19 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 .map-picker { border-color: var(--border); border-radius: 11px; }
 .map-picker legend { font-size: 12px; font-weight: 500; }
 .map-canvas { height: 290px; border-radius: 9px; }
+.map-autocomplete { position: relative; min-width: 0; z-index: 8; }
+.map-autocomplete > input { width: 100%; min-height: 42px; padding-inline-start: 36px; padding-inline-end: 36px; border-color: #dfe1e6; border-radius: 10px; background: #fff; }
+.map-autocomplete > input:focus { border-color: #82abe9; box-shadow: 0 0 0 3px var(--soft-blue); outline: none; }
+.map-search-icon { position: absolute; z-index: 2; inset-inline-start: 12px; top: 13px; width: 16px; height: 16px; color: #858892; pointer-events: none; }
+.map-search-spinner { position: absolute; z-index: 2; inset-inline-end: 12px; top: 13px; width: 15px; height: 15px; color: var(--brand); }
+.map-suggestions { position: absolute; top: calc(100% + 6px); inset-inline: 0; max-height: 272px; overflow-y: auto; padding: 5px; border: 1px solid var(--border); border-radius: 11px; background: rgba(255,255,255,.98); box-shadow: 0 14px 38px rgba(23,27,38,.14); backdrop-filter: blur(12px); }
+.map-suggestions button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 22px minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 9px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: start; box-shadow: none; }
+.map-suggestions button:hover, .map-suggestions button.active { background: var(--soft-blue); color: var(--ink); box-shadow: none; }
+.map-suggestions button > svg { width: 17px; height: 17px; color: var(--brand); }
+.map-suggestions button > span { min-width: 0; display: grid; gap: 2px; }
+.map-suggestions strong { overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.map-suggestions small { overflow: hidden; color: var(--muted); font-size: 10px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.map-suggestions-empty { padding: 18px 12px; color: var(--muted); font-size: 11px; text-align: center; }
 
 /* CRUD uses a quiet edge drawer, leaving page context visible. */
 .modal-backdrop { z-index: 60; place-items: stretch end; padding: 0; background: rgba(25,26,31,.16); backdrop-filter: blur(1px); animation: none; }

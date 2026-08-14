@@ -12,6 +12,7 @@ import {
   IoPricetagOutline,
 } from 'react-icons/io5';
 import { LocationMapPicker } from './location-map-picker';
+import { SelectField, TextAreaField, TextField } from './ui/form-controls';
 
 type Item = Record<string, unknown>;
 type Wilaya = {
@@ -148,12 +149,12 @@ export function TripWizard({
             <legend>{ar ? 'معلومات الرحلة' : 'Trip information'}</legend>
             <p className="muted">{ar ? 'اكتب عنوانًا واضحًا ووصفًا مختصرًا ومفيدًا.' : 'Use a clear title and a concise, useful description.'}</p>
             <div className="wizard-grid">
-              <Field label={ar ? 'العنوان بالعربية' : 'Arabic title'} name="titleAr" defaultValue={value(trip, 'titleAr')} />
-              <Field label={ar ? 'العنوان بالإنجليزية' : 'English title'} name="titleEn" defaultValue={value(trip, 'titleEn')} />
-              <label className="full-field">{ar ? 'الوصف بالعربية' : 'Arabic description'}<textarea defaultValue={value(trip, 'descriptionAr')} dir="rtl" name="descriptionAr" placeholder={ar ? 'ما الذي يميز هذه الرحلة؟' : 'What makes this trip special?'} required rows={4} /></label>
-              <label className="full-field">{ar ? 'الوصف بالإنجليزية' : 'English description'}<textarea defaultValue={value(trip, 'descriptionEn')} dir="ltr" name="descriptionEn" placeholder="What can travelers expect?" required rows={4} /></label>
-              {!editing && <Field label={ar ? 'الرابط المختصر' : 'URL slug'} name="slug" dir="ltr" pattern="[a-z0-9-]+" placeholder="djanet-desert-weekend" />}
-              {!editing && role === 'admin' && <label>{ar ? 'المنظم' : 'Organizer'}<select name="organizerId" required><option value="">{ar ? 'اختر المنظم' : 'Choose organizer'}</option>{organizers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+              <TextField label={ar ? 'العنوان بالعربية' : 'Arabic title'} name="titleAr" defaultValue={value(trip, 'titleAr')} />
+              <TextField label={ar ? 'العنوان بالإنجليزية' : 'English title'} name="titleEn" defaultValue={value(trip, 'titleEn')} />
+              <TextAreaField fullWidth label={ar ? 'الوصف بالعربية' : 'Arabic description'} defaultValue={value(trip, 'descriptionAr')} dir="rtl" name="descriptionAr" placeholder={ar ? 'ما الذي يميز هذه الرحلة؟' : 'What makes this trip special?'} required rows={4} />
+              <TextAreaField fullWidth label={ar ? 'الوصف بالإنجليزية' : 'English description'} defaultValue={value(trip, 'descriptionEn')} dir="ltr" name="descriptionEn" placeholder="What can travelers expect?" required rows={4} />
+              {!editing && <TextField label={ar ? 'الرابط المختصر' : 'URL slug'} name="slug" dir="ltr" pattern="[a-z0-9-]+" placeholder="djanet-desert-weekend" />}
+              {!editing && role === 'admin' && <SelectField label={ar ? 'المنظم' : 'Organizer'} name="organizerId" required><option value="">{ar ? 'اختر المنظم' : 'Choose organizer'}</option>{organizers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>}
             </div>
           </fieldset>
 
@@ -163,8 +164,8 @@ export function TripWizard({
             <div className="wizard-grid">
               <LocationFields ar={ar} cities={departureCities} cityDefault={String(trip?.departureCity ?? agency?.agencyCity ?? '')} cityName="departureCity" label={ar ? 'الانطلاق' : 'Departure'} onWilaya={setDepartureWilaya} wilaya={departureWilaya} wilayaName="departureWilaya" wilayas={wilayas} />
               <LocationFields ar={ar} cities={destinationCities} cityDefault={String(trip?.destinationCity ?? '')} cityName="destinationCity" label={ar ? 'الوصول' : 'Arrival'} onWilaya={setDestinationWilaya} wilaya={destinationWilaya} wilayaName="destinationWilaya" wilayas={wilayas} />
-              <Field label={ar ? 'عنوان نقطة الالتقاء' : 'Meeting address'} name="departureAddress" defaultValue={String(trip?.departureAddress ?? agency?.agencyAddress ?? '')} />
-              <label>{ar ? 'تعليمات الالتقاء' : 'Meeting instructions'}<textarea defaultValue={String(trip?.departureInstructions ?? '')} name="departureInstructions" required={false} rows={3} /></label>
+              <TextField label={ar ? 'عنوان نقطة الالتقاء' : 'Meeting address'} name="departureAddress" defaultValue={String(trip?.departureAddress ?? agency?.agencyAddress ?? '')} />
+              <TextAreaField label={ar ? 'تعليمات الالتقاء' : 'Meeting instructions'} defaultValue={String(trip?.departureInstructions ?? '')} name="departureInstructions" required={false} rows={3} />
             </div>
             <LocationMapPicker ar={ar} latitudeName="departureLatitude" longitudeName="departureLongitude" defaultLatitude={numberValue(trip?.departureLatitude ?? agency?.agencyLatitude)} defaultLongitude={numberValue(trip?.departureLongitude ?? agency?.agencyLongitude)} />
           </fieldset>
@@ -173,15 +174,15 @@ export function TripWizard({
             <legend>{ar ? 'الموعد والسعة والأسعار' : 'Schedule, capacity, and pricing'}</legend>
             <p className="muted">{ar ? 'افصل التاريخ عن الوقت وحدد مدة الرحلة.' : 'Keep date and time separate and define the trip duration.'}</p>
             <div className="wizard-grid">
-              <Field label={ar ? 'تاريخ الانطلاق' : 'Departure date'} name="departureDate" type="date" defaultValue={dateValue(trip?.startAt)} />
-              <Field label={ar ? 'وقت الانطلاق' : 'Departure time'} name="departureTime" type="time" defaultValue={timeValue(trip?.startAt)} />
-              <Field label={ar ? 'عدد الأيام' : 'Duration days'} name="durationDays" type="number" min="1" defaultValue={String(trip?.durationDays ?? 1)} />
-              <Field label={ar ? 'عدد الليالي' : 'Duration nights'} name="durationNights" type="number" min="0" defaultValue={String(trip?.durationNights ?? 0)} />
-              <Field label={ar ? 'آخر أجل للحجز' : 'Booking deadline'} name="bookingDeadline" type="datetime-local" defaultValue={dateTimeValue(trip?.bookingDeadline)} />
-              <Field label={ar ? 'عدد المقاعد' : 'Total seats'} name="totalSeats" type="number" min="1" defaultValue={String(trip?.totalSeats ?? '')} />
-              <Field label={ar ? 'سعر البالغ' : 'Adult price'} name="pricePerPerson" type="number" min="0" defaultValue={String(trip?.pricePerPerson ?? '')} />
-              <Field label={ar ? 'سعر الطفل (اختياري)' : 'Child price (optional)'} name="childPrice" type="number" min="0" required={false} defaultValue={passengerPrice(trip, 'CHILD')} />
-              <Field label={ar ? 'سعر الرضيع (اختياري)' : 'Infant price (optional)'} name="infantPrice" type="number" min="0" required={false} defaultValue={passengerPrice(trip, 'INFANT')} />
+              <TextField label={ar ? 'تاريخ الانطلاق' : 'Departure date'} name="departureDate" type="date" defaultValue={dateValue(trip?.startAt)} />
+              <TextField label={ar ? 'وقت الانطلاق' : 'Departure time'} name="departureTime" type="time" defaultValue={timeValue(trip?.startAt)} />
+              <TextField label={ar ? 'عدد الأيام' : 'Duration days'} name="durationDays" type="number" min="1" defaultValue={String(trip?.durationDays ?? 1)} />
+              <TextField label={ar ? 'عدد الليالي' : 'Duration nights'} name="durationNights" type="number" min="0" defaultValue={String(trip?.durationNights ?? 0)} />
+              <TextField label={ar ? 'آخر أجل للحجز' : 'Booking deadline'} name="bookingDeadline" type="datetime-local" defaultValue={dateTimeValue(trip?.bookingDeadline)} />
+              <TextField label={ar ? 'عدد المقاعد' : 'Total seats'} name="totalSeats" type="number" min="1" defaultValue={String(trip?.totalSeats ?? '')} />
+              <TextField label={ar ? 'سعر البالغ' : 'Adult price'} name="pricePerPerson" type="number" min="0" defaultValue={String(trip?.pricePerPerson ?? '')} />
+              <TextField label={ar ? 'سعر الطفل (اختياري)' : 'Child price (optional)'} name="childPrice" type="number" min="0" required={false} defaultValue={passengerPrice(trip, 'CHILD')} />
+              <TextField label={ar ? 'سعر الرضيع (اختياري)' : 'Infant price (optional)'} name="infantPrice" type="number" min="0" required={false} defaultValue={passengerPrice(trip, 'INFANT')} />
             </div>
           </fieldset>
 
@@ -201,12 +202,8 @@ export function TripWizard({
   );
 }
 
-function Field({ label, name, required = true, ...props }: { label: string; name: string; required?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return <label>{label}<input name={name} required={required} {...props} /></label>;
-}
-
 function LocationFields({ ar, label, wilayaName, cityName, wilaya, onWilaya, wilayas, cities, cityDefault }: { ar: boolean; label: string; wilayaName: string; cityName: string; wilaya: string; onWilaya: (value: string) => void; wilayas: Wilaya[]; cities: Wilaya['cities']; cityDefault: string }) {
-  return <><label>{`${label} · ${ar ? 'الولاية' : 'Wilaya'}`}<select name={wilayaName} onChange={(event) => onWilaya(event.target.value)} required value={wilaya}><option value="">{ar ? 'اختر الولاية' : 'Choose Wilaya'}</option>{wilayas.map((item) => <option key={item.code} value={item.nameEn}>{ar ? item.nameAr : item.nameEn}</option>)}</select></label><label>{`${label} · ${ar ? 'المدينة / البلدية' : 'City / commune'}`}<select defaultValue={cityDefault} key={`${wilaya}-${cityDefault}`} name={cityName} required><option value="">{ar ? 'اختر المدينة' : 'Choose city'}</option>{cities.map((city) => <option key={city.code ?? city.nameEn} value={city.nameEn}>{ar ? city.nameAr : city.nameEn}</option>)}</select></label></>;
+  return <><SelectField label={`${label} · ${ar ? 'الولاية' : 'Wilaya'}`} name={wilayaName} onChange={(event) => onWilaya(event.target.value)} required value={wilaya}><option value="">{ar ? 'اختر الولاية' : 'Choose Wilaya'}</option>{wilayas.map((item) => <option key={item.code} value={item.nameEn}>{ar ? item.nameAr : item.nameEn}</option>)}</SelectField><SelectField label={`${label} · ${ar ? 'المدينة / البلدية' : 'City / commune'}`} defaultValue={cityDefault} key={`${wilaya}-${cityDefault}`} name={cityName} required><option value="">{ar ? 'اختر المدينة' : 'Choose city'}</option>{cities.map((city) => <option key={city.code ?? city.nameEn} value={city.nameEn}>{ar ? city.nameAr : city.nameEn}</option>)}</SelectField></>;
 }
 
 async function request<T>(url: string, locale: string, init?: RequestInit): Promise<T> {

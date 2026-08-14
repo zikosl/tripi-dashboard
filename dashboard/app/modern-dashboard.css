@@ -88,6 +88,27 @@ tbody tr:hover { background: #fafcff; }
 
 input, select, textarea { border-color: var(--border); border-radius: 9px; background: #fff; font-family: inherit; font-size: 13px; }
 input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0 0 0 3px var(--soft-blue); outline: none; }
+
+/* Shared Tripi form controls */
+.ds-field { min-width: 0; display: grid; align-content: start; gap: 6px; color: #555861; font-size: 11px; font-weight: 500; }
+.ds-field-full { grid-column: 1 / -1; }
+.ds-label { min-height: 17px; color: #4f525a; line-height: 1.45; }
+.ds-hint { color: var(--muted); font-size: 10px; font-weight: 400; line-height: 1.45; }
+.ds-field-error { color: var(--danger); font-size: 10px; font-weight: 500; }
+.ds-control { width: 100%; min-width: 0; min-height: 42px; margin: 0; padding: 9px 11px; border: 1px solid #dfe1e6; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 400; line-height: 1.35; box-shadow: 0 1px 1px rgba(20,22,28,.015); transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+.ds-control:hover:not(:disabled) { border-color: #c7cad1; }
+.ds-control:focus { border-color: #82abe9; outline: none; box-shadow: 0 0 0 3px var(--soft-blue); }
+.ds-control:disabled { background: #f5f5f6; color: #999ba2; cursor: not-allowed; }
+.ds-control::placeholder { color: #a4a6ad; }
+.ds-select-shell { position: relative; display: block; min-width: 0; }
+.ds-select { appearance: none; -webkit-appearance: none; padding-inline-end: 38px; cursor: pointer; }
+.ds-select-icon { position: absolute; inset-inline-end: 12px; top: 50%; width: 15px; height: 15px; color: #777a83; pointer-events: none; transform: translateY(-50%); transition: transform .15s ease, color .15s ease; }
+.ds-select-shell:focus-within .ds-select-icon { color: var(--brand); transform: translateY(-50%) rotate(180deg); }
+.ds-textarea { min-height: 104px; max-height: 220px; padding: 11px 12px; line-height: 1.6; resize: vertical; }
+[dir='rtl'] .ds-control { text-align: right; }
+[dir='ltr'] .ds-control { text-align: left; }
+.ds-control[dir='ltr'] { text-align: left; }
+.ds-control[dir='rtl'] { text-align: right; }
 .settings-form { max-width: 980px; padding: 20px; }
 .settings-heading > svg { width: 28px; height: 28px; padding: 6px; border-radius: 8px; background: var(--soft-blue); color: var(--brand); }
 .settings-heading h2 { font-size: 16px; }
@@ -135,12 +156,6 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 .wizard-form > fieldset > legend { font-size: 19px; font-weight: 600; }
 .wizard-grid { gap: 12px; }
 .wizard-grid label { gap: 5px; font-size: 11px; font-weight: 500; }
-.wizard-grid textarea { width: 100%; min-height: 104px; max-height: 220px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.6; resize: vertical; box-shadow: none; }
-.wizard-grid textarea::placeholder { color: #a0a2aa; }
-.wizard-grid textarea:hover { border-color: #c8cbd2; }
-.wizard-grid textarea:focus { border-color: #8ab2ee; outline: none; box-shadow: 0 0 0 3px var(--soft-blue); }
-.wizard-grid textarea[dir='rtl'] { text-align: right; }
-.wizard-grid textarea[dir='ltr'] { text-align: left; }
 .wizard-existing-images { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .wizard-existing-images a { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--brand); font-size: 11px; text-decoration: none; }
 .wizard-loading { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--muted); }

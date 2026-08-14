@@ -26,6 +26,7 @@ export class CatalogController {
     @Query('dateTo') dateTo?: string,
     @Query('minDuration') minDuration?: string,
     @Query('maxDuration') maxDuration?: string,
+    @Query('sort') sort = 'departure',
   ) {
     const locale: 'AR' | 'EN' = language.toLowerCase().startsWith('ar')
       ? 'AR'
@@ -99,7 +100,10 @@ export class CatalogController {
         where,
         skip,
         take: pageSize,
-        orderBy: { startAt: 'asc' },
+        orderBy:
+          sort === 'newest'
+            ? [{ createdAt: 'desc' }, { id: 'desc' }]
+            : [{ startAt: 'asc' }, { id: 'asc' }],
         include,
       }),
       this.db.trip.count({ where }),
@@ -107,7 +111,12 @@ export class CatalogController {
     return {
       items,
       localeUsed: locale,
-      pagination: { page: Math.floor(skip / pageSize) + 1, pageSize, total },
+      pagination: {
+        page: Math.floor(skip / pageSize) + 1,
+        pageSize,
+        total,
+        hasNextPage: skip + items.length < total,
+      },
     };
   }
 

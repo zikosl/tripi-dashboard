@@ -308,10 +308,10 @@ export class DashboardService {
       descriptionAr: string;
       descriptionEn: string;
       slug: string;
-      categoryId: string;
-      destinationId: string;
       departureWilaya: string;
       departureCity: string;
+      destinationWilaya: string;
+      destinationCity: string;
       departureAddress: string;
       departureLatitude: number;
       departureLongitude: number;
@@ -335,17 +335,6 @@ export class DashboardService {
         : await this.organizer(user);
     if (!organizerId)
       throw new BadRequestException('An organizer is required.');
-    const [destination, category] = await Promise.all([
-      this.db.destination.findUnique({
-        where: { id: input.destinationId },
-        include: { translations: true },
-      }),
-      this.db.tripCategory.findUnique({ where: { id: input.categoryId } }),
-    ]);
-    if (!destination || !category)
-      throw new BadRequestException(
-        'A valid category and destination are required.',
-      );
     const startAt = tripStart(input.departureDate, input.departureTime);
     const endAt = new Date(startAt.getTime() + input.durationDays * 86_400_000);
     const bookingDeadline = validDate(input.bookingDeadline);
@@ -356,8 +345,6 @@ export class DashboardService {
     const trip = await this.db.trip.create({
       data: {
         organizerId,
-        categoryId: input.categoryId,
-        destinationId: input.destinationId,
         slug: slugify(input.slug),
         departureWilaya: input.departureWilaya,
         departureCity: input.departureCity,
@@ -365,9 +352,9 @@ export class DashboardService {
         departureLatitude: input.departureLatitude,
         departureLongitude: input.departureLongitude,
         departureInstructions: input.departureInstructions,
-        destinationWilaya: destination.stateOrProvince,
-        destinationCity: destination.city,
-        destinationNameSnapshot: destination.city,
+        destinationWilaya: input.destinationWilaya,
+        destinationCity: input.destinationCity,
+        destinationNameSnapshot: input.destinationCity,
         startAt,
         endAt,
         durationDays: input.durationDays,
@@ -416,6 +403,8 @@ export class DashboardService {
       descriptionEn?: string;
       departureWilaya?: string;
       departureCity?: string;
+      destinationWilaya?: string;
+      destinationCity?: string;
       departureAddress?: string;
       departureLatitude?: number;
       departureLongitude?: number;
@@ -467,6 +456,9 @@ export class DashboardService {
       data: {
         departureWilaya: input.departureWilaya,
         departureCity: input.departureCity,
+        destinationWilaya: input.destinationWilaya,
+        destinationCity: input.destinationCity,
+        destinationNameSnapshot: input.destinationCity,
         departureAddress: input.departureAddress,
         departureLatitude: input.departureLatitude,
         departureLongitude: input.departureLongitude,

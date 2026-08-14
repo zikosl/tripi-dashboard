@@ -85,44 +85,6 @@ const sections: Record<'admin' | 'organizer', Record<string, Section>> = {
         ['PAY-88423', 'Cash', '8,000 DZD', 'Unpaid'],
       ],
     },
-    categories: {
-      title: c('تصنيفات الرحلات', 'Trip categories'),
-      description: c(
-        'إدارة التصنيفات العربية والإنجليزية المستخدمة في البحث.',
-        'Manage Arabic and English categories used in discovery.',
-      ),
-      action: c('إضافة تصنيف', 'Add category'),
-      columns: [
-        c('التصنيف', 'Category'),
-        c('الاسم الإنجليزي', 'English name'),
-        c('الرحلات', 'Trips'),
-        c('الحالة', 'Status'),
-      ],
-      rows: [
-        ['مغامرة', 'Adventure', '24', 'Active'],
-        ['ثقافة', 'Culture', '13', 'Active'],
-        ['شاطئ', 'Beach', '9', 'Active'],
-      ],
-    },
-    destinations: {
-      title: c('الوجهات ونقاط الانطلاق', 'Destinations & departures'),
-      description: c(
-        'إدارة المدن المستخدمة كوجهات أو نقاط انطلاق للرحلات.',
-        'Manage cities used as trip destinations or departure points.',
-      ),
-      action: c('إضافة مدينة', 'Add location'),
-      columns: [
-        c('الوجهة', 'Destination'),
-        c('الولاية', 'Province'),
-        c('الرحلات', 'Trips'),
-        c('الحالة', 'Status'),
-      ],
-      rows: [
-        ['جانت / Djanet', 'Illizi', '12', 'Active'],
-        ['وهران / Oran', 'Oran', '8', 'Active'],
-        ['الشريعة / Chréa', 'Blida', '6', 'Active'],
-      ],
-    },
     complaints: {
       title: c('الشكاوى', 'Complaints'),
       description: c(

@@ -6,10 +6,8 @@ import {
   IoBookOutline,
   IoCalendarClearOutline,
   IoGridOutline,
-  IoLocationOutline,
   IoLogOutOutline,
   IoPeopleOutline,
-  IoShapesOutline,
   IoSettingsOutline,
 } from 'react-icons/io5';
 import { usePathname, useRouter } from 'next/navigation';
@@ -23,13 +21,6 @@ const navigation = {
     ['trips', 'الرحلات', 'Trips', IoBookOutline],
     ['bookings', 'الحجوزات', 'Bookings', IoCalendarClearOutline],
     ['organizers', 'إدارة المنظمين', 'Manage organizers', IoPeopleOutline],
-    ['categories', 'التصنيفات', 'Categories', IoShapesOutline],
-    [
-      'destinations',
-      'الوجهات والانطلاق',
-      'Destinations & departures',
-      IoLocationOutline,
-    ],
   ],
   organizer: [
     ['trips', 'الرحلات', 'Trips', IoBookOutline],

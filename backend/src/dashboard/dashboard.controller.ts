@@ -75,10 +75,10 @@ class CreateTripDto {
   @IsString() descriptionAr!: string;
   @IsString() descriptionEn!: string;
   @IsString() slug!: string;
-  @IsString() categoryId!: string;
-  @IsString() destinationId!: string;
   @IsString() departureWilaya!: string;
   @IsString() departureCity!: string;
+  @IsString() destinationWilaya!: string;
+  @IsString() destinationCity!: string;
   @IsString() departureAddress!: string;
   @IsNumber() @Min(-90) @Max(90) departureLatitude!: number;
   @IsNumber() @Min(-180) @Max(180) departureLongitude!: number;
@@ -102,6 +102,8 @@ class UpdateTripDto {
   @IsOptional() @IsString() descriptionEn?: string;
   @IsOptional() @IsString() departureWilaya?: string;
   @IsOptional() @IsString() departureCity?: string;
+  @IsOptional() @IsString() destinationWilaya?: string;
+  @IsOptional() @IsString() destinationCity?: string;
   @IsOptional() @IsString() departureAddress?: string;
   @IsOptional() @IsNumber() @Min(-90) @Max(90) departureLatitude?: number;
   @IsOptional() @IsNumber() @Min(-180) @Max(180) departureLongitude?: number;

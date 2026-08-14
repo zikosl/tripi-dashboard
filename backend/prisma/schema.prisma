@@ -250,8 +250,8 @@ model TripCategoryTranslation {
 model Trip {
   id                      String            @id @default(uuid())
   organizerId             String
-  categoryId              String
-  destinationId           String
+  categoryId              String?
+  destinationId           String?
   slug                    String            @unique
   departureCity           String
   departureWilaya         String?
@@ -283,8 +283,8 @@ model Trip {
   updatedAt               DateTime          @updatedAt
   deletedAt               DateTime?
   organizer               Organizer         @relation(fields: [organizerId], references: [id])
-  category                TripCategory      @relation(fields: [categoryId], references: [id])
-  destination             Destination       @relation(fields: [destinationId], references: [id])
+  category                TripCategory?     @relation(fields: [categoryId], references: [id])
+  destination             Destination?      @relation(fields: [destinationId], references: [id])
   translations            TripTranslation[]
   images                  TripImage[]
   bookings                Booking[]

@@ -56,14 +56,6 @@ const createFields: Record<string, Field[]> = {
       required: true,
     },
   ],
-  'admin/categories': fields(['slug', 'nameAr', 'nameEn', 'icon']),
-  'admin/destinations': fields([
-    'slug',
-    'nameAr',
-    'nameEn',
-    'city',
-    'stateOrProvince',
-  ]),
   'admin/complaints': fields([
     'subject',
     'description',
@@ -77,10 +69,10 @@ const createFields: Record<string, Field[]> = {
       'descriptionAr',
       'descriptionEn',
       'slug',
-      'categoryId',
-      'destinationId',
       'departureWilaya',
       'departureCity',
+      'destinationWilaya',
+      'destinationCity',
       'departureAddress',
       'departureInstructions',
     ]),
@@ -137,10 +129,10 @@ const createFields: Record<string, Field[]> = {
       'descriptionEn',
       'slug',
       'organizerId',
-      'categoryId',
-      'destinationId',
       'departureWilaya',
       'departureCity',
+      'destinationWilaya',
+      'destinationCity',
       'departureAddress',
       'departureInstructions',
     ]),
@@ -214,8 +206,6 @@ const editFields: Record<string, Field[]> = {
     ...fields(['name', 'email', 'city']),
     { name: 'commissionRate', label: 'Commission rate', type: 'number' },
   ],
-  categories: fields(['slug', 'nameAr', 'nameEn', 'icon']),
-  destinations: fields(['slug', 'nameAr', 'nameEn', 'city', 'stateOrProvince']),
   trips: [
     ...fields([
       'titleAr',
@@ -224,6 +214,8 @@ const editFields: Record<string, Field[]> = {
       'descriptionEn',
       'departureWilaya',
       'departureCity',
+      'destinationWilaya',
+      'destinationCity',
       'departureAddress',
       'departureInstructions',
     ]),
@@ -278,18 +270,15 @@ export function DashboardSection({
   const [preview, setPreview] = useState<Row | null>(null);
   const [bookingSeats, setBookingSeats] = useState(1);
   const [departureWilaya, setDepartureWilaya] = useState('');
+  const [destinationWilaya, setDestinationWilaya] = useState('');
   const [agencyLocation, setAgencyLocation] = useState<Item | undefined>();
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const [catalog, setCatalog] = useState<{
-    categories: CatalogOption[];
-    destinations: CatalogOption[];
     organizers: CatalogOption[];
     trips: CatalogOption[];
     wilayas: WilayaOption[];
   }>({
-    categories: [],
-    destinations: [],
     organizers: [],
     trips: [],
     wilayas: [],
@@ -358,8 +347,6 @@ export function DashboardSection({
     if (!modal) return;
     if (section === 'trips') {
       Promise.all([
-        api<CatalogOption[]>(`${apiUrl}/public/categories`),
-        api<CatalogOption[]>(`${apiUrl}/public/destinations`),
         api<{ wilayas: WilayaOption[] }>(`${apiUrl}/public/locations`),
         role === 'admin'
           ? api<{ items: CatalogOption[] }>(
@@ -372,14 +359,12 @@ export function DashboardSection({
             ).then((value) => value.items[0])
           : Promise.resolve(undefined),
       ])
-        .then(([categories, destinations, locations, organizers, agency]) => {
+        .then(([locations, organizers, agency]) => {
           setAgencyLocation(agency);
           if (!editing && agency?.agencyWilaya)
             setDepartureWilaya(String(agency.agencyWilaya));
           setCatalog((value) => ({
             ...value,
-            categories,
-            destinations,
             organizers,
             wilayas: locations.wilayas,
           }));
@@ -564,6 +549,9 @@ export function DashboardSection({
   const selectedDepartureWilaya = catalog.wilayas.find(
     (item) => item.nameEn === departureWilaya,
   );
+  const selectedDestinationWilaya = catalog.wilayas.find(
+    (item) => item.nameEn === destinationWilaya,
+  );
 
   return (
     <>
@@ -578,16 +566,11 @@ export function DashboardSection({
             onAction={
               exportable
                 ? exportRows
-                : section === 'trips'
-                  ? () => {
-                      window.location.assign(
-                        `/${ar ? 'ar' : 'en'}/${role}/trips/new`,
-                      );
-                    }
                 : () => {
                     setError(null);
                     setEditing(null);
                     setDepartureWilaya('');
+                    setDestinationWilaya('');
                     setModal(true);
                   }
             }
@@ -727,6 +710,9 @@ export function DashboardSection({
                                 setDepartureWilaya(
                                   String(row.item?.departureWilaya ?? ''),
                                 );
+                                setDestinationWilaya(
+                                  String(row.item?.destinationWilaya ?? ''),
+                                );
                                 setModal(true);
                               }}
                               type="button"
@@ -843,23 +829,7 @@ export function DashboardSection({
               {formFields.map((field) => (
                 <label key={field.name}>
                   {translated(field.label, ar)}
-                  {field.name === 'categoryId' ? (
-                    <Select
-                      name={field.name}
-                      options={catalog.categories}
-                      placeholder={ar ? 'اختر تصنيفًا' : 'Select a category'}
-                      ar={ar}
-                      disabled={saving}
-                    />
-                  ) : field.name === 'destinationId' ? (
-                    <Select
-                      name={field.name}
-                      options={catalog.destinations}
-                      placeholder={ar ? 'اختر وجهة' : 'Select a destination'}
-                      ar={ar}
-                      disabled={saving}
-                    />
-                  ) : field.name === 'departureWilaya' ? (
+                  {field.name === 'departureWilaya' ? (
                     <select
                       disabled={saving}
                       name={field.name}
@@ -897,6 +867,34 @@ export function DashboardSection({
                             key={city.nameEn}
                             value={ar ? city.nameAr : city.nameEn}
                           />
+                        ))}
+                      </datalist>
+                    </>
+                  ) : field.name === 'destinationWilaya' ? (
+                    <select
+                      disabled={saving}
+                      name={field.name}
+                      onChange={(event) => setDestinationWilaya(event.target.value)}
+                      required
+                      value={destinationWilaya}
+                    >
+                      <option value="">{ar ? 'اختر ولاية الوجهة' : 'Select destination wilaya'}</option>
+                      {catalog.wilayas.map((wilaya) => (
+                        <option key={wilaya.code} value={wilaya.nameEn}>{ar ? wilaya.nameAr : wilaya.nameEn}</option>
+                      ))}
+                    </select>
+                  ) : field.name === 'destinationCity' ? (
+                    <>
+                      <input
+                        defaultValue={editing ? editValue(editing.item, field.name) : ''}
+                        disabled={saving}
+                        list="destination-cities"
+                        name={field.name}
+                        required
+                      />
+                      <datalist id="destination-cities">
+                        {selectedDestinationWilaya?.cities.map((city) => (
+                          <option key={city.nameEn} value={city.nameEn}>{ar ? city.nameAr : city.nameEn}</option>
                         ))}
                       </datalist>
                     </>
@@ -939,6 +937,14 @@ export function DashboardSection({
                     >
                       {['PENDING_APPROVAL','APPROVED','REJECTED','PENDING_PAYMENT','PAYMENT_REVIEW','CONFIRMED','CANCELLED_BY_ORGANIZER','COMPLETED'].map((value) => <option key={value} value={value}>{enumLabel(value, ar)}</option>)}
                     </select>
+                  ) : field.name.startsWith('description') || field.name === 'departureInstructions' ? (
+                    <textarea
+                      defaultValue={editing ? editValue(editing.item, field.name) : ''}
+                      disabled={saving}
+                      name={field.name}
+                      required={field.required !== false}
+                      rows={3}
+                    />
                   ) : (
                     <input
                       defaultValue={

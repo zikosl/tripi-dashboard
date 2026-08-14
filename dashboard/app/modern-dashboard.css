@@ -100,8 +100,8 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 /* CRUD uses a quiet edge drawer, leaving page context visible. */
 .modal-backdrop { z-index: 60; place-items: stretch end; padding: 0; background: rgba(25,26,31,.16); backdrop-filter: blur(1px); animation: none; }
 [dir='rtl'] .modal-backdrop { place-items: stretch start; }
-.modal { width: min(540px, 94vw); max-height: 100dvh; height: 100dvh; margin: 0; padding: 21px; overflow-y: auto; border: 0; border-inline-start: 1px solid var(--border); border-radius: 18px 0 0 18px; box-shadow: -18px 0 50px rgba(25,28,36,.10); animation: drawer-in .18s ease-out; }
-[dir='rtl'] .modal { border-radius: 0 18px 18px 0; box-shadow: 18px 0 50px rgba(25,28,36,.10); }
+.modal { width: min(540px, 94vw); max-height: 100dvh; height: 100dvh; margin: 0 0 0 auto; padding: 21px; overflow-y: auto; border: 0; border-inline-start: 1px solid var(--border); border-radius: 18px 0 0 18px; box-shadow: -18px 0 50px rgba(25,28,36,.10); animation: drawer-in .18s ease-out; }
+[dir='rtl'] .modal { margin: 0 auto 0 0; border-radius: 0 18px 18px 0; box-shadow: 18px 0 50px rgba(25,28,36,.10); }
 @keyframes drawer-in { from { transform: translateX(18px); opacity: .65; } }
 [dir='rtl'] .modal { animation-name: drawer-in-rtl; }
 @keyframes drawer-in-rtl { from { transform: translateX(-18px); opacity: .65; } }
@@ -113,6 +113,9 @@ input:focus, select:focus, textarea:focus { border-color: #9ebff1; box-shadow: 0
 .modal form, .modal-form { grid-template-columns: 1fr; gap: 11px; }
 .modal form label { gap: 5px; color: #5f6169; font-size: 11px; font-weight: 500; }
 .modal form input, .modal form select, .modal form textarea { min-height: 41px; }
+.modal form textarea { min-height: 92px; max-height: 190px; padding: 10px 11px; line-height: 1.55; resize: vertical; }
+.modal form select { height: 41px; }
+[dir='rtl'] .modal form input, [dir='rtl'] .modal form select, [dir='rtl'] .modal form textarea { text-align: right; }
 .modal-submit { min-height: 43px; margin-top: 7px; }
 .booking-preview { width: min(620px, 96vw); }
 .preview-grid { gap: 8px; }

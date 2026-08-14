@@ -16,6 +16,8 @@ type Agency = {
   agencyAddress?: string;
   agencyLatitude?: string;
   agencyLongitude?: string;
+  reservationDecisionHours?: number;
+  maxTravelersPerBooking?: number;
 };
 
 export function AgencySettings({ ar }: { ar: boolean }) {
@@ -53,6 +55,8 @@ export function AgencySettings({ ar }: { ar: boolean }) {
     );
     body.agencyLatitude = Number(body.agencyLatitude);
     body.agencyLongitude = Number(body.agencyLongitude);
+    body.reservationDecisionHours = Number(body.reservationDecisionHours);
+    body.maxTravelersPerBooking = Number(body.maxTravelersPerBooking);
     const token = sessionStorage.getItem('tripi.accessToken');
     const response = await fetch(
       `${apiUrl}/dashboard/organizer/settings/location`,
@@ -144,6 +148,14 @@ export function AgencySettings({ ar }: { ar: boolean }) {
               }
               required
             />
+          </label>
+          <label>
+            {ar ? 'مهلة قبول الحجز (ساعة)' : 'Reservation decision time (hours)'}
+            <input defaultValue={agency?.reservationDecisionHours ?? 48} min="1" max="168" name="reservationDecisionHours" required type="number" />
+          </label>
+          <label>
+            {ar ? 'أقصى عدد مسافرين في الحجز' : 'Maximum travelers per booking'}
+            <input defaultValue={agency?.maxTravelersPerBooking ?? 10} min="1" max="20" name="maxTravelersPerBooking" required type="number" />
           </label>
         </div>
         {agency && (

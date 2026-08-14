@@ -90,7 +90,8 @@ export class CatalogController {
     const include = {
       translations: { where: { locale } },
       images: { orderBy: { sortOrder: 'asc' as const }, take: 1 },
-      organizer: { select: { name: true, slug: true } },
+      organizer: { select: { name: true, slug: true, isVerified: true } },
+      passengerPrices: { where: { isEnabled: true } },
       destination: { include: { translations: { where: { locale } } } },
     };
     const [items, total] = await this.db.$transaction([
@@ -127,11 +128,18 @@ export class CatalogController {
       include: {
         translations: { where: { locale } },
         images: { orderBy: { sortOrder: 'asc' } },
-        organizer: { select: { name: true, slug: true, logoUrl: true } },
+        organizer: { select: { name: true, slug: true, logoUrl: true, isVerified: true } },
+        passengerPrices: { where: { isEnabled: true } },
         destination: { include: { translations: { where: { locale } } } },
         category: { include: { translations: { where: { locale } } } },
       },
     });
+  }
+
+  @Get('trip-by-id/:id')
+  tripById(@Param('id') id: string, @Headers('accept-language') language = 'en') {
+    const locale: 'AR' | 'EN' = language.toLowerCase().startsWith('ar') ? 'AR' : 'EN';
+    return this.db.trip.findFirstOrThrow({ where: { id, status: { in: ['PUBLISHED','FULL'] }, organizer: { status: 'APPROVED' } }, include: { translations: { where: { locale } }, images: { orderBy: { sortOrder: 'asc' } }, organizer: { select: { name: true, slug: true, logoUrl: true, isVerified: true, maxTravelersPerBooking: true } }, passengerPrices: { where: { isEnabled: true } }, destination: { include: { translations: { where: { locale } } } } } });
   }
 
   @Get('destinations')

@@ -48,6 +48,9 @@ enum TripVisibility {
 }
 
 enum BookingStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
   PENDING_PAYMENT
   PAYMENT_REVIEW
   CONFIRMED
@@ -55,6 +58,12 @@ enum BookingStatus {
   CANCELLED_BY_ORGANIZER
   COMPLETED
   EXPIRED
+}
+
+enum PassengerType {
+  ADULT
+  CHILD
+  INFANT
 }
 
 enum PaymentStatus {
@@ -117,6 +126,8 @@ model User {
   memberships        OrganizerMember[]
   bookings           Booking[]         @relation("CustomerBookings")
   notifications      Notification[]
+  tripReviews        TripReview[]
+  agencyReviews      AgencyReview[]
 
   @@index([role])
   @@index([status])
@@ -156,6 +167,12 @@ model Organizer {
   commissionRate     Decimal           @default(0) @db.Decimal(5, 2)
   defaultLocale      Locale            @default(EN)
   cancellationPolicy String?
+  isVerified         Boolean           @default(false)
+  verifiedAt         DateTime?
+  verifiedById       String?
+  verificationNotes  String?
+  reservationDecisionHours Int         @default(48)
+  maxTravelersPerBooking Int           @default(10)
   approvedAt         DateTime?
   approvedById       String?
   createdAt          DateTime          @default(now())
@@ -164,6 +181,7 @@ model Organizer {
   members            OrganizerMember[]
   trips              Trip[]
   bookings           Booking[]
+  reviews            AgencyReview[]
 
   @@index([status])
 }
@@ -270,12 +288,28 @@ model Trip {
   translations            TripTranslation[]
   images                  TripImage[]
   bookings                Booking[]
+  passengerPrices         TripPassengerPrice[]
+  reviews                 TripReview[]
 
   @@index([organizerId, status])
   @@index([status, startAt])
   @@index([departureWilaya, departureCity])
   @@index([destinationWilaya, destinationCity])
   @@index([durationDays])
+}
+
+model TripPassengerPrice {
+  id            String        @id @default(uuid())
+  tripId        String
+  passengerType PassengerType
+  price         Decimal       @db.Decimal(12, 2)
+  occupiesSeat  Boolean       @default(true)
+  isEnabled     Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  trip          Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, passengerType])
 }
 
 model TripTranslation {
@@ -327,6 +361,10 @@ model Booking {
   status             BookingStatus
   paymentStatus      PaymentStatus
   expiresAt          DateTime?
+  approvalDeadline   DateTime?
+  approvedAt         DateTime?
+  rejectedAt         DateTime?
+  rejectionReason    String?
   confirmedAt        DateTime?
   cancelledAt        DateTime?
   cancellationReason String?
@@ -341,6 +379,8 @@ model Booking {
   travelers          Traveler[]
   payments           Payment[]
   history            BookingStatusHistory[]
+  tripReview         TripReview?
+  agencyReview       AgencyReview?
 
   @@unique([customerId, idempotencyKey])
   @@index([organizerId, status])
@@ -360,8 +400,11 @@ model BookingStatusHistory {
 model Traveler {
   id              String    @id @default(uuid())
   bookingId       String
-  firstName       String
-  lastName        String
+  firstName       String?
+  lastName        String?
+  passengerType   PassengerType @default(ADULT)
+  unitPrice       Decimal?      @db.Decimal(12, 2)
+  occupiesSeat    Boolean       @default(true)
   dateOfBirth     DateTime?
   gender          String?
   phone           String?
@@ -372,6 +415,38 @@ model Traveler {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   booking         Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model TripReview {
+  id         String   @id @default(uuid())
+  bookingId  String   @unique
+  tripId     String
+  customerId String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  trip       Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  customer   User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, createdAt])
+}
+
+model AgencyReview {
+  id          String    @id @default(uuid())
+  bookingId   String    @unique
+  organizerId String
+  customerId  String
+  rating      Int
+  comment     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  organizer   Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  customer    User      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([organizerId, createdAt])
 }
 
 model Payment {

@@ -11,6 +11,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsNumber,
@@ -46,6 +47,8 @@ class UpdateAgencyLocationDto {
   @IsString() agencyAddress!: string;
   @IsNumber() @Min(-90) @Max(90) agencyLatitude!: number;
   @IsNumber() @Min(-180) @Max(180) agencyLongitude!: number;
+  @IsOptional() @IsNumber() @Min(1) @Max(168) reservationDecisionHours?: number;
+  @IsOptional() @IsNumber() @Min(1) @Max(20) maxTravelersPerBooking?: number;
 }
 class CreateCatalogDto {
   @IsString() @MinLength(2) slug!: string;
@@ -83,6 +86,9 @@ class CreateTripDto {
   @IsNumber() @Min(0) @Max(364) durationNights!: number;
   @IsString() bookingDeadline!: string;
   @IsNumber() @Min(0) pricePerPerson!: number;
+  @IsOptional() @IsNumber() @Min(0) childPrice?: number;
+  @IsOptional() @IsNumber() @Min(0) infantPrice?: number;
+  @IsOptional() infantOccupiesSeat?: boolean;
   @IsNumber() @Min(1) totalSeats!: number;
   @IsOptional() @IsString() organizerId?: string;
 }
@@ -103,11 +109,15 @@ class UpdateTripDto {
   @IsOptional() @IsNumber() @Min(0) @Max(364) durationNights?: number;
   @IsOptional() @IsString() bookingDeadline?: string;
   @IsOptional() @IsNumber() @Min(0) pricePerPerson?: number;
+  @IsOptional() @IsNumber() @Min(0) childPrice?: number;
+  @IsOptional() @IsNumber() @Min(0) infantPrice?: number;
+  @IsOptional() infantOccupiesSeat?: boolean;
   @IsOptional() @IsNumber() @Min(1) totalSeats?: number;
 }
 class ManagedTravelerDto {
-  @IsString() @MinLength(1) firstName!: string;
-  @IsString() @MinLength(1) lastName!: string;
+  @IsOptional() @IsString() firstName?: string;
+  @IsOptional() @IsString() lastName?: string;
+  @IsOptional() @IsEnum(['ADULT', 'CHILD', 'INFANT']) passengerType?: 'ADULT' | 'CHILD' | 'INFANT';
 }
 class CreateManagedBookingDto {
   @IsEmail() customerEmail!: string;
@@ -125,6 +135,9 @@ class UpdateBookingDto {
   @IsOptional() @IsString() organizerNotes?: string;
   @IsOptional()
   @IsEnum([
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'REJECTED',
     'PENDING_PAYMENT',
     'PAYMENT_REVIEW',
     'CONFIRMED',
@@ -132,11 +145,23 @@ class UpdateBookingDto {
     'COMPLETED',
   ])
   status?:
+    | 'PENDING_APPROVAL'
+    | 'APPROVED'
+    | 'REJECTED'
     | 'PENDING_PAYMENT'
     | 'PAYMENT_REVIEW'
     | 'CONFIRMED'
     | 'CANCELLED_BY_ORGANIZER'
     | 'COMPLETED';
+}
+class BookingDecisionDto {
+  @IsEnum(['ACCEPT', 'REJECT']) decision!: 'ACCEPT' | 'REJECT';
+  @IsOptional() @IsString() reason?: string;
+}
+class ManagedTravelerInputDto extends ManagedTravelerDto {}
+class VerificationDto {
+  @IsBoolean() verified!: boolean;
+  @IsOptional() @IsString() notes?: string;
 }
 class CreateMemberDto {
   @IsEmail() email!: string;
@@ -258,6 +283,21 @@ export class DashboardController {
     @Param('id') id: string,
   ) {
     return this.dashboard.deleteBooking(user, id);
+  }
+  @Patch('bookings/:id/decision') decideBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: BookingDecisionDto) {
+    return this.dashboard.decideBooking(user, id, dto);
+  }
+  @Post('bookings/:id/travelers') addTraveler(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ManagedTravelerInputDto) {
+    return this.dashboard.addBookingTraveler(user, id, dto);
+  }
+  @Patch('bookings/:id/travelers/:travelerId') editTraveler(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('travelerId') travelerId: string, @Body() dto: ManagedTravelerInputDto) {
+    return this.dashboard.updateBookingTraveler(user, id, travelerId, dto);
+  }
+  @Delete('bookings/:id/travelers/:travelerId') removeTraveler(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('travelerId') travelerId: string) {
+    return this.dashboard.deleteBookingTraveler(user, id, travelerId);
+  }
+  @Patch('admin/organizers/:id/verification') verifyOrganizer(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: VerificationDto) {
+    return this.dashboard.verifyOrganizer(user, id, dto);
   }
   @Post('organizer/team') createMember(
     @CurrentUser() user: AuthUser,

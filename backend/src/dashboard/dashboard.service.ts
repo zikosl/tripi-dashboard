@@ -9,6 +9,7 @@ import {
   ComplaintStatus,
   OrganizerStatus,
   PaymentStatus,
+  Prisma,
   TripStatus,
   UserRole,
 } from '@prisma/client';
@@ -116,6 +117,8 @@ export class DashboardService {
       agencyAddress: string;
       agencyLatitude: number;
       agencyLongitude: number;
+      reservationDecisionHours?: number;
+      maxTravelersPerBooking?: number;
     },
   ) {
     const organizerId = await this.organizer(user, true);
@@ -318,6 +321,9 @@ export class DashboardService {
       durationNights: number;
       bookingDeadline: string;
       pricePerPerson: number;
+      childPrice?: number;
+      infantPrice?: number;
+      infantOccupiesSeat?: boolean;
       totalSeats: number;
       organizerId?: string;
     },
@@ -367,6 +373,13 @@ export class DashboardService {
         durationNights: Math.min(input.durationNights, input.durationDays),
         bookingDeadline,
         pricePerPerson: input.pricePerPerson,
+        passengerPrices: {
+          create: [
+            { passengerType: 'ADULT', price: input.pricePerPerson, occupiesSeat: true },
+            ...(input.childPrice === undefined ? [] : [{ passengerType: 'CHILD' as const, price: input.childPrice, occupiesSeat: true }]),
+            ...(input.infantPrice === undefined ? [] : [{ passengerType: 'INFANT' as const, price: input.infantPrice, occupiesSeat: input.infantOccupiesSeat ?? false }]),
+          ],
+        },
         totalSeats: input.totalSeats,
         createdById: user.sub,
         translations: {
@@ -386,7 +399,7 @@ export class DashboardService {
           ],
         },
       },
-      include: { translations: true },
+      include: { translations: true, passengerPrices: true },
     });
     await this.audit(user, 'CREATE', 'Trip', trip.id);
     return trip;
@@ -412,6 +425,9 @@ export class DashboardService {
       durationNights?: number;
       bookingDeadline?: string;
       pricePerPerson?: number;
+      childPrice?: number;
+      infantPrice?: number;
+      infantOccupiesSeat?: boolean;
       totalSeats?: number;
     },
   ) {
@@ -503,8 +519,20 @@ export class DashboardService {
           ],
         },
       },
-      include: { translations: true },
+      include: { translations: true, passengerPrices: true },
     });
+    const priceUpdates = [
+      input.pricePerPerson === undefined ? undefined : { type: 'ADULT' as const, price: input.pricePerPerson, occupiesSeat: true },
+      input.childPrice === undefined ? undefined : { type: 'CHILD' as const, price: input.childPrice, occupiesSeat: true },
+      input.infantPrice === undefined ? undefined : { type: 'INFANT' as const, price: input.infantPrice, occupiesSeat: input.infantOccupiesSeat ?? false },
+    ].filter((value): value is NonNullable<typeof value> => Boolean(value));
+    for (const price of priceUpdates) {
+      await this.db.tripPassengerPrice.upsert({
+        where: { tripId_passengerType: { tripId: id, passengerType: price.type } },
+        create: { tripId: id, passengerType: price.type, price: price.price, occupiesSeat: price.occupiesSeat },
+        update: { price: price.price, occupiesSeat: price.occupiesSeat, isEnabled: true },
+      });
+    }
     await this.audit(user, 'UPDATE', 'Trip', id);
     return item;
   }
@@ -516,7 +544,7 @@ export class DashboardService {
       customerEmail: string;
       tripId: string;
       seatCount: number;
-      travelers: Array<{ firstName: string; lastName: string }>;
+      travelers: Array<{ firstName?: string; lastName?: string; passengerType?: 'ADULT'|'CHILD'|'INFANT' }>;
       paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'PAYMENT_PROOF';
     },
   ) {
@@ -536,6 +564,7 @@ export class DashboardService {
     const booking = await this.db.$transaction(async (tx) => {
       const trip = await tx.trip.findFirst({
         where: { id: input.tripId, ...(organizerId ? { organizerId } : {}) },
+        include: { passengerPrices: { where: { isEnabled: true } } },
       });
       if (!trip) throw new NotFoundException('Trip not found.');
       const changed = await tx.trip.updateMany({
@@ -547,7 +576,12 @@ export class DashboardService {
       });
       if (changed.count !== 1)
         throw new BadRequestException('Not enough seats are available.');
-      const subtotal = trip.pricePerPerson.mul(input.seatCount);
+      const travelers = input.travelers.map((traveler) => {
+        const passengerType = traveler.passengerType ?? 'ADULT';
+        const rule = this.travelerRule(trip, passengerType);
+        return { firstName: traveler.firstName?.trim() || null, lastName: traveler.lastName?.trim() || null, passengerType, unitPrice: rule.price, occupiesSeat: rule.occupiesSeat };
+      });
+      const subtotal = travelers.reduce((sum, traveler) => sum.add(traveler.unitPrice), new Prisma.Decimal(0));
       return tx.booking.create({
         data: {
           bookingReference: `TRP-${new Date().getUTCFullYear()}-${randomBytes(4).toString('hex').slice(0, 6).toUpperCase()}`,
@@ -561,13 +595,13 @@ export class DashboardService {
           discountAmount: 0,
           totalAmount: subtotal,
           currency: trip.currency,
-          status: 'PENDING_PAYMENT',
+          status: 'APPROVED',
           paymentStatus: 'UNPAID',
+          approvedAt: new Date(),
           idempotencyKey: `dashboard-${randomBytes(12).toString('hex')}`,
           travelers: {
-            create: input.travelers.map((traveler, index) => ({
-              firstName: traveler.firstName,
-              lastName: traveler.lastName,
+            create: travelers.map((traveler, index) => ({
+              ...traveler,
               isPrimary: index === 0,
             })),
           },
@@ -580,7 +614,7 @@ export class DashboardService {
             },
           },
           history: {
-            create: { newStatus: 'PENDING_PAYMENT', actorUserId: user.sub },
+            create: { newStatus: 'APPROVED', actorUserId: user.sub },
           },
         },
         include: { travelers: true, payments: true },
@@ -600,7 +634,7 @@ export class DashboardService {
       if (!booking) throw new NotFoundException('Booking not found.');
       if (
         !booking.status.startsWith('CANCELLED') &&
-        booking.status !== 'EXPIRED'
+        !['EXPIRED', 'REJECTED'].includes(booking.status)
       ) {
         await tx.trip.update({
           where: { id: booking.tripId },
@@ -621,6 +655,80 @@ export class DashboardService {
     });
   }
 
+  async decideBooking(user: AuthUser, id: string, input: { decision: 'ACCEPT' | 'REJECT'; reason?: string }) {
+    const organizerId = user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    return this.db.$transaction(async (tx) => {
+      const booking = await tx.booking.findFirst({ where: { id, ...(organizerId ? { organizerId } : {}) } });
+      if (!booking) throw new NotFoundException('Booking not found.');
+      if (booking.status !== 'PENDING_APPROVAL') throw new BadRequestException('Only pending reservations can be decided.');
+      if (input.decision === 'REJECT' && !input.reason?.trim()) throw new BadRequestException('A rejection reason is required.');
+      const status = input.decision === 'ACCEPT' ? 'APPROVED' as const : 'REJECTED' as const;
+      if (status === 'REJECTED') {
+        await tx.$executeRaw`UPDATE "Trip" SET "reservedSeats" = GREATEST("reservedSeats" - ${booking.seatCount}, 0), "status" = CASE WHEN "status" = 'FULL' THEN 'PUBLISHED'::"TripStatus" ELSE "status" END WHERE "id" = ${booking.tripId}`;
+      }
+      const updated = await tx.booking.update({ where: { id }, data: { status, approvedAt: status === 'APPROVED' ? new Date() : undefined, rejectedAt: status === 'REJECTED' ? new Date() : undefined, rejectionReason: status === 'REJECTED' ? input.reason?.trim() : undefined, approvalDeadline: null, history: { create: { previousStatus: booking.status, newStatus: status, actorUserId: user.sub, reason: input.reason?.trim() } } }, include: { travelers: true, payments: true, trip: { include: { translations: true } } } });
+      await tx.auditLog.create({ data: { actorUserId: user.sub, action: input.decision, resourceType: 'Booking', resourceId: id } });
+      return updated;
+    });
+  }
+
+  async addBookingTraveler(user: AuthUser, bookingId: string, input: { firstName?: string; lastName?: string; passengerType?: 'ADULT'|'CHILD'|'INFANT' }) {
+    return this.mutateTraveler(user, bookingId, async (tx, booking) => {
+      const rule = this.travelerRule(booking.trip, input.passengerType ?? 'ADULT');
+      return tx.traveler.create({ data: { bookingId, firstName: input.firstName?.trim() || null, lastName: input.lastName?.trim() || null, passengerType: input.passengerType ?? 'ADULT', unitPrice: rule.price, occupiesSeat: rule.occupiesSeat } });
+    });
+  }
+  async updateBookingTraveler(user: AuthUser, bookingId: string, travelerId: string, input: { firstName?: string; lastName?: string; passengerType?: 'ADULT'|'CHILD'|'INFANT' }) {
+    return this.mutateTraveler(user, bookingId, async (tx, booking) => {
+      const current = await tx.traveler.findFirst({ where: { id: travelerId, bookingId } });
+      if (!current) throw new NotFoundException('Traveler not found.');
+      const type = input.passengerType ?? current.passengerType;
+      const rule = this.travelerRule(booking.trip, type);
+      return tx.traveler.update({ where: { id: travelerId }, data: { firstName: input.firstName === undefined ? undefined : input.firstName.trim() || null, lastName: input.lastName === undefined ? undefined : input.lastName.trim() || null, passengerType: type, unitPrice: rule.price, occupiesSeat: rule.occupiesSeat } });
+    });
+  }
+  async deleteBookingTraveler(user: AuthUser, bookingId: string, travelerId: string) {
+    return this.mutateTraveler(user, bookingId, async (tx) => {
+      const traveler = await tx.traveler.findFirst({ where: { id: travelerId, bookingId } });
+      if (!traveler) throw new NotFoundException('Traveler not found.');
+      if (await tx.traveler.count({ where: { bookingId } }) <= 1) throw new BadRequestException('A booking must keep at least one traveler.');
+      return tx.traveler.delete({ where: { id: travelerId } });
+    });
+  }
+
+  async verifyOrganizer(user: AuthUser, id: string, input: { verified: boolean; notes?: string }) {
+    this.admin(user);
+    const item = await this.db.organizer.update({ where: { id }, data: { isVerified: input.verified, verifiedAt: input.verified ? new Date() : null, verifiedById: input.verified ? user.sub : null, verificationNotes: input.notes?.trim() || null } });
+    await this.audit(user, input.verified ? 'VERIFY' : 'UNVERIFY', 'Organizer', id);
+    return item;
+  }
+
+  private async mutateTraveler<T>(user: AuthUser, bookingId: string, operation: (tx: Prisma.TransactionClient, booking: any) => Promise<T>) {
+    const organizerId = user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    return this.db.$transaction(async (tx) => {
+      const booking = await tx.booking.findFirst({ where: { id: bookingId, ...(organizerId ? { organizerId } : {}) }, include: { trip: { include: { passengerPrices: { where: { isEnabled: true } } } } } });
+      if (!booking) throw new NotFoundException('Booking not found.');
+      if (['REJECTED','EXPIRED','CANCELLED_BY_CUSTOMER','CANCELLED_BY_ORGANIZER','COMPLETED'].includes(booking.status)) throw new BadRequestException('Travelers cannot be changed for this booking.');
+      const result = await operation(tx, booking);
+      const travelers = await tx.traveler.findMany({ where: { bookingId } });
+      const nextSeats = travelers.filter((traveler) => traveler.occupiesSeat).length;
+      const difference = nextSeats - booking.seatCount;
+      if (difference > 0) {
+        const changed = await tx.trip.updateMany({ where: { id: booking.tripId, reservedSeats: { lte: booking.trip.totalSeats - difference } }, data: { reservedSeats: { increment: difference } } });
+        if (changed.count !== 1) throw new BadRequestException('Not enough seats are available.');
+      } else if (difference < 0) await tx.trip.update({ where: { id: booking.tripId }, data: { reservedSeats: { decrement: -difference }, status: booking.trip.status === 'FULL' ? 'PUBLISHED' : undefined } });
+      const subtotal = travelers.reduce((sum, traveler) => sum.add(traveler.unitPrice ?? booking.unitPrice), new Prisma.Decimal(0));
+      await tx.booking.update({ where: { id: bookingId }, data: { seatCount: nextSeats, subtotal, totalAmount: subtotal.add(booking.serviceFee).sub(booking.discountAmount), payments: { updateMany: { where: { status: { not: 'PAID' } }, data: { amount: subtotal.add(booking.serviceFee).sub(booking.discountAmount) } } } } });
+      return result;
+    });
+  }
+  private travelerRule(trip: { pricePerPerson: any; passengerPrices: Array<{ passengerType: string; price: any; occupiesSeat: boolean }> }, type: string) {
+    const rule = trip.passengerPrices.find((item) => item.passengerType === type);
+    if (rule) return rule;
+    if (type === 'ADULT') return { price: trip.pricePerPerson, occupiesSeat: true };
+    throw new BadRequestException(`${type.toLowerCase()} pricing is not available for this trip.`);
+  }
+
   async updateBooking(
     user: AuthUser,
     id: string,
@@ -628,6 +736,9 @@ export class DashboardService {
       seatCount?: number;
       organizerNotes?: string;
       status?:
+        | 'PENDING_APPROVAL'
+        | 'APPROVED'
+        | 'REJECTED'
         | 'PENDING_PAYMENT'
         | 'PAYMENT_REVIEW'
         | 'CONFIRMED'
@@ -1158,6 +1269,8 @@ export class DashboardService {
                 agencyAddress: true,
                 agencyLatitude: true,
                 agencyLongitude: true,
+                reservationDecisionHours: true,
+                maxTravelersPerBooking: true,
               },
             }),
           ],

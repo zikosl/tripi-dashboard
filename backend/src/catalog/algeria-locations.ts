@@ -1,93 +1,30 @@
+import { createRequire } from 'node:module';
+import type geoAlgeriaTypes from 'geoalgeria';
+
+const require = createRequire(import.meta.url);
+const geoAlgeria = require('geoalgeria') as typeof geoAlgeriaTypes;
+
 export type AlgeriaWilaya = {
   code: string;
   nameEn: string;
   nameAr: string;
-  cities: Array<{ nameEn: string; nameAr: string }>;
+  cities: Array<{ code: string; nameEn: string; nameAr: string }>;
 };
 
-const row = (
-  code: number,
-  nameEn: string,
-  nameAr: string,
-  cityEn = nameEn,
-  cityAr = nameAr,
-): AlgeriaWilaya => ({
-  code: String(code).padStart(2, '0'),
-  nameEn,
-  nameAr,
-  cities: [{ nameEn: cityEn, nameAr: cityAr }],
-});
-
-// Official wilaya order. Each wilaya starts with its capital; the dashboard
-// also permits a custom commune so the catalog can grow without blocking work.
-export const algeriaWilayas: AlgeriaWilaya[] = [
-  row(1, 'Adrar', 'أدرار'),
-  row(2, 'Chlef', 'الشلف'),
-  row(3, 'Laghouat', 'الأغواط'),
-  row(4, 'Oum El Bouaghi', 'أم البواقي'),
-  row(5, 'Batna', 'باتنة'),
-  row(6, 'Béjaïa', 'بجاية'),
-  row(7, 'Biskra', 'بسكرة'),
-  row(8, 'Béchar', 'بشار'),
-  row(9, 'Blida', 'البليدة'),
-  row(10, 'Bouira', 'البويرة'),
-  row(11, 'Tamanrasset', 'تمنراست'),
-  row(12, 'Tébessa', 'تبسة'),
-  row(13, 'Tlemcen', 'تلمسان'),
-  row(14, 'Tiaret', 'تيارت'),
-  row(15, 'Tizi Ouzou', 'تيزي وزو'),
-  row(16, 'Algiers', 'الجزائر'),
-  row(17, 'Djelfa', 'الجلفة'),
-  row(18, 'Jijel', 'جيجل'),
-  row(19, 'Sétif', 'سطيف'),
-  row(20, 'Saïda', 'سعيدة'),
-  row(21, 'Skikda', 'سكيكدة'),
-  row(22, 'Sidi Bel Abbès', 'سيدي بلعباس'),
-  row(23, 'Annaba', 'عنابة'),
-  row(24, 'Guelma', 'قالمة'),
-  row(25, 'Constantine', 'قسنطينة'),
-  row(26, 'Médéa', 'المدية'),
-  row(27, 'Mostaganem', 'مستغانم'),
-  row(28, "M'Sila", 'المسيلة'),
-  row(29, 'Mascara', 'معسكر'),
-  row(30, 'Ouargla', 'ورقلة'),
-  row(31, 'Oran', 'وهران'),
-  row(32, 'El Bayadh', 'البيض'),
-  row(33, 'Illizi', 'إليزي'),
-  row(34, 'Bordj Bou Arréridj', 'برج بوعريريج'),
-  row(35, 'Boumerdès', 'بومرداس'),
-  row(36, 'El Tarf', 'الطارف'),
-  row(37, 'Tindouf', 'تندوف'),
-  row(38, 'Tissemsilt', 'تيسمسيلت'),
-  row(39, 'El Oued', 'الوادي'),
-  row(40, 'Khenchela', 'خنشلة'),
-  row(41, 'Souk Ahras', 'سوق أهراس'),
-  row(42, 'Tipaza', 'تيبازة'),
-  row(43, 'Mila', 'ميلة'),
-  row(44, 'Aïn Defla', 'عين الدفلى'),
-  row(45, 'Naâma', 'النعامة'),
-  row(46, 'Aïn Témouchent', 'عين تموشنت'),
-  row(47, 'Ghardaïa', 'غرداية'),
-  row(48, 'Relizane', 'غليزان'),
-  row(49, 'Timimoun', 'تيميمون'),
-  row(50, 'Bordj Badji Mokhtar', 'برج باجي مختار'),
-  row(51, 'Ouled Djellal', 'أولاد جلال'),
-  row(52, 'Béni Abbès', 'بني عباس'),
-  row(53, 'In Salah', 'عين صالح'),
-  row(54, 'In Guezzam', 'عين قزام'),
-  row(55, 'Touggourt', 'تقرت'),
-  row(56, 'Djanet', 'جانت'),
-  row(57, "El M'Ghair", 'المغير'),
-  row(58, 'El Meniaa', 'المنيعة'),
-  row(59, 'Aflou', 'أفلو'),
-  row(60, 'Barika', 'بريكة'),
-  row(61, 'Ksar Chellala', 'قصر الشلالة'),
-  row(62, 'Messaad', 'مسعد'),
-  row(63, 'Aïn Oussara', 'عين وسارة'),
-  row(64, 'Bou Saâda', 'بوسعادة'),
-  row(65, 'El Abiodh Sidi Cheikh', 'الأبيض سيدي الشيخ'),
-  row(66, 'El Kantara', 'القنطرة'),
-  row(67, 'Bir El Ater', 'بئر العاتر'),
-  row(68, 'Ksar El Boukhari', 'قصر البخاري'),
-  row(69, 'El Aricha', 'العريشة'),
-];
+// geoalgeria is bundled with the API so mobile and dashboard use the same
+// authoritative 69-wilaya / 1,541-commune catalog without network dependency.
+export const algeriaWilayas: AlgeriaWilaya[] = geoAlgeria.wilayas
+  .map((wilaya) => ({
+    code: String(wilaya.code).padStart(2, '0'),
+    nameEn: wilaya.name_fr,
+    nameAr: wilaya.name_ar,
+    cities: geoAlgeria.communes
+      .filter((commune) => commune.wilaya_code === wilaya.code)
+      .map((commune) => ({
+        code: String(commune.code_commune ?? `${wilaya.code}-${commune.name_fr}`),
+        nameEn: commune.name_fr,
+        nameAr: commune.name_ar,
+      }))
+      .sort((a, b) => a.nameEn.localeCompare(b.nameEn, 'fr')),
+  }))
+  .sort((a, b) => Number(a.code) - Number(b.code));

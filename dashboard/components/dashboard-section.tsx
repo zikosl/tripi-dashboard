@@ -115,10 +115,12 @@ const createFields: Record<string, Field[]> = {
     },
     {
       name: 'pricePerPerson',
-      label: 'Price per person',
+      label: 'Adult price (12+)',
       type: 'number',
       required: true,
     },
+    { name: 'childPrice', label: 'Child price (2–11)', type: 'number', required: false },
+    { name: 'infantPrice', label: 'Infant price (under 2)', type: 'number', required: false },
     {
       name: 'totalSeats',
       label: 'Total seats',
@@ -173,10 +175,12 @@ const createFields: Record<string, Field[]> = {
     },
     {
       name: 'pricePerPerson',
-      label: 'Price per person',
+      label: 'Adult price (12+)',
       type: 'number',
       required: true,
     },
+    { name: 'childPrice', label: 'Child price (2–11)', type: 'number', required: false },
+    { name: 'infantPrice', label: 'Infant price (under 2)', type: 'number', required: false },
     {
       name: 'totalSeats',
       label: 'Total seats',
@@ -231,7 +235,9 @@ const editFields: Record<string, Field[]> = {
       label: 'Booking deadline',
       type: 'datetime-local',
     },
-    { name: 'pricePerPerson', label: 'Price per person', type: 'number' },
+    { name: 'pricePerPerson', label: 'Adult price (12+)', type: 'number' },
+    { name: 'childPrice', label: 'Child price (2–11)', type: 'number', required: false },
+    { name: 'infantPrice', label: 'Infant price (under 2)', type: 'number', required: false },
     { name: 'totalSeats', label: 'Total seats', type: 'number' },
   ],
   bookings: [
@@ -406,6 +412,8 @@ export function DashboardSection({
     );
     for (const name of [
       'pricePerPerson',
+      'childPrice',
+      'infantPrice',
       'totalSeats',
       'seatCount',
       'commissionRate',
@@ -521,6 +529,19 @@ export function DashboardSection({
     } catch (cause) {
       setError(message(cause, ar));
     }
+  }
+  async function decideBooking(row: Row, decision: 'ACCEPT'|'REJECT') {
+    const reason = decision === 'REJECT' ? window.prompt(ar ? 'سبب الرفض' : 'Reason for declining') : undefined;
+    if (decision === 'REJECT' && !reason?.trim()) return;
+    await api(`${apiUrl}/dashboard/bookings/${row.id}/decision`, { method: 'PATCH', body: JSON.stringify({ decision, reason }) });
+    setNotice(decision === 'ACCEPT' ? (ar ? 'تم قبول الحجز.' : 'Reservation approved.') : (ar ? 'تم رفض الحجز وتحرير المقاعد.' : 'Reservation declined and seats released.'));
+    setRevision((value) => value + 1);
+  }
+  async function toggleVerification(row: Row) {
+    const verified = !Boolean(row.item?.isVerified);
+    await api(`${apiUrl}/dashboard/admin/organizers/${row.id}/verification`, { method: 'PATCH', body: JSON.stringify({ verified }) });
+    setNotice(verified ? (ar ? 'تم توثيق المنظم.' : 'Organizer verified.') : (ar ? 'تم إلغاء التوثيق.' : 'Verification removed.'));
+    setRevision((value) => value + 1);
   }
   const formFields = editing ? editFields[section] : createFields[key];
   const exportable = section === 'travelers';
@@ -673,6 +694,8 @@ export function DashboardSection({
                               {ar ? 'معاينة' : 'Preview'}
                             </button>
                           )}
+                          {section === 'bookings' && row.status === 'PENDING_APPROVAL' && <><AsyncButton className="row-action" onAction={()=>decideBooking(row,'ACCEPT')} pendingLabel="…"><IoPowerOutline aria-hidden="true" />{ar?'قبول':'Accept'}</AsyncButton><AsyncButton className="row-action danger-action" onAction={()=>decideBooking(row,'REJECT')} pendingLabel="…"><IoClose aria-hidden="true" />{ar?'رفض':'Decline'}</AsyncButton></>}
+                          {section === 'organizers' && role === 'admin' && <AsyncButton className="row-action" onAction={()=>toggleVerification(row)} pendingLabel="…"><IoPowerOutline aria-hidden="true" />{row.item?.isVerified?(ar?'إلغاء التوثيق':'Unverify'):(ar?'توثيق':'Verify')}</AsyncButton>}
                           {editFields[section] && (
                             <button
                               className="row-action secondary-action"
@@ -690,14 +713,14 @@ export function DashboardSection({
                               {ar ? 'تعديل' : 'Edit'}
                             </button>
                           )}
-                          <AsyncButton
+                          {!(section === 'bookings' && row.status === 'PENDING_APPROVAL') && <AsyncButton
                             className="row-action"
                             onAction={() => performStatus(row)}
                             pendingLabel="…"
                           >
                             <IoPowerOutline aria-hidden="true" />
                             {actionLabel(section, row.status, ar)}
-                          </AsyncButton>
+                          </AsyncButton>}
                           {section === 'bookings' && (
                             <AsyncButton
                               className="row-action danger-action"
@@ -892,6 +915,9 @@ export function DashboardSection({
                       disabled={saving}
                       name="status"
                     >
+                      <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
+                      <option value="APPROVED">APPROVED</option>
+                      <option value="REJECTED">REJECTED</option>
                       <option value="PENDING_PAYMENT">PENDING PAYMENT</option>
                       <option value="PAYMENT_REVIEW">PAYMENT REVIEW</option>
                       <option value="CONFIRMED">CONFIRMED / PAID</option>
@@ -1035,7 +1061,7 @@ export function DashboardSection({
                 <IoClose aria-hidden="true" />
               </button>
             </header>
-            <PreviewDetails ar={ar} item={preview.item ?? {}} />
+            <PreviewDetails ar={ar} item={preview.item ?? {}} apiUrl={apiUrl} onChanged={() => { setPreview(null); setRevision((value) => value + 1); }} />
           </section>
         </div>
       )}
@@ -1043,12 +1069,20 @@ export function DashboardSection({
   );
 }
 
-function PreviewDetails({ item, ar }: { item: Item; ar: boolean }) {
+function PreviewDetails({ item, ar, apiUrl, onChanged }: { item: Item; ar: boolean; apiUrl: string; onChanged: () => void }) {
   const customer = item.customer as Item | undefined;
   const trip = item.trip as Item | undefined;
   const translations = (trip?.translations as Item[] | undefined) ?? [];
   const travelers = (item.travelers as Item[] | undefined) ?? [];
   const payments = (item.payments as Item[] | undefined) ?? [];
+  const saveTraveler = async (traveler?: Item) => {
+    const firstName = window.prompt(ar ? 'الاسم (اختياري)' : 'First name (optional)', String(traveler?.firstName ?? '')); if (firstName === null) return;
+    const lastName = window.prompt(ar ? 'اللقب (اختياري)' : 'Last name (optional)', String(traveler?.lastName ?? '')); if (lastName === null) return;
+    const entered = window.prompt(ar ? 'النوع: ADULT / CHILD / INFANT' : 'Type: ADULT / CHILD / INFANT', String(traveler?.passengerType ?? 'ADULT'))?.toUpperCase();
+    if (!entered || !['ADULT','CHILD','INFANT'].includes(entered)) return;
+    await api(`${apiUrl}/dashboard/bookings/${item.id}/travelers${traveler ? `/${traveler.id}` : ''}`, { method: traveler ? 'PATCH' : 'POST', body: JSON.stringify({ firstName, lastName, passengerType: entered }) }); onChanged();
+  };
+  const removeTraveler = async (traveler: Item) => { if (!window.confirm(ar ? 'حذف هذا المسافر؟' : 'Remove this traveler?')) return; await api(`${apiUrl}/dashboard/bookings/${item.id}/travelers/${traveler.id}`, { method: 'DELETE' }); onChanged(); };
   const detail = (label: string, value: unknown) => (
     <div>
       <span className="muted">{label}</span>
@@ -1083,11 +1117,11 @@ function PreviewDetails({ item, ar }: { item: Item; ar: boolean }) {
         )}
       </div>
       <section>
-        <h3>{ar ? 'المسافرون' : 'Travelers'}</h3>
+        <div className="settings-heading"><h3>{ar ? 'المسافرون' : 'Travelers'}</h3><button className="secondary-action" type="button" onClick={()=>void saveTraveler()}><IoAdd />{ar?'إضافة':'Add traveler'}</button></div>
         <div className="preview-list">
           {travelers.map((traveler, index) => (
             <div key={String(traveler.id ?? index)}>
-              <strong>{`${traveler.firstName ?? ''} ${traveler.lastName ?? ''}`}</strong>
+              <strong>{`${traveler.firstName ?? (ar?'بدون اسم':'Unnamed')} ${traveler.lastName ?? ''}`}</strong>
               <span className="muted">
                 {traveler.isPrimary
                   ? ar
@@ -1095,8 +1129,9 @@ function PreviewDetails({ item, ar }: { item: Item; ar: boolean }) {
                     : 'Primary traveler'
                   : ar
                     ? `المسافر ${index + 1}`
-                    : `Traveler ${index + 1}`}
+                    : `Traveler ${index + 1}`} · {String(traveler.passengerType ?? 'ADULT')}
               </span>
+              <div className="row-actions"><button className="row-action secondary-action" type="button" onClick={()=>void saveTraveler(traveler)}><IoCreateOutline />{ar?'تعديل':'Edit'}</button><button className="row-action danger-action" type="button" onClick={()=>void removeTraveler(traveler)}><IoTrashOutline />{ar?'حذف':'Remove'}</button></div>
             </div>
           ))}
         </div>

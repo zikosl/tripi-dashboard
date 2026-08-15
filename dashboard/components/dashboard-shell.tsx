@@ -9,6 +9,7 @@ import {
   IoLogOutOutline,
   IoPeopleOutline,
   IoSettingsOutline,
+  IoWalletOutline,
 } from 'react-icons/io5';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -21,10 +22,12 @@ const navigation = {
     ['trips', 'الرحلات', 'Trips', IoBookOutline],
     ['bookings', 'الحجوزات', 'Bookings', IoCalendarClearOutline],
     ['organizers', 'إدارة المنظمين', 'Manage organizers', IoPeopleOutline],
+    ['finance', 'العمولات والتسويات', 'Finance & settlements', IoWalletOutline],
   ],
   organizer: [
     ['trips', 'الرحلات', 'Trips', IoBookOutline],
     ['bookings', 'الحجوزات', 'Bookings', IoCalendarClearOutline],
+    ['finance', 'الحساب المالي', 'Financial account', IoWalletOutline],
     ['settings', 'إعدادات الوكالة', 'Agency settings', IoSettingsOutline],
   ],
 } as const;

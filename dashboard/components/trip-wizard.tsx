@@ -96,6 +96,14 @@ export function TripWizard({
     const fieldset = formRef.current?.querySelector<HTMLFieldSetElement>(`fieldset[data-step="${step}"]`);
     const invalid = Array.from(fieldset?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select') ?? []).find((field) => !field.checkValidity());
     if (invalid) return invalid.reportValidity();
+    if (step === 3 && formRef.current) {
+      const schedule = new FormData(formRef.current);
+      if (!schedule.get('departureDate') || !schedule.get('departureTime')) {
+        setError(ar ? 'اختر تاريخ ووقت الانطلاق للمتابعة.' : 'Choose a departure date and time to continue.');
+        return;
+      }
+    }
+    setError(undefined);
     setStep((value) => Math.min(4, value + 1));
   }
 
@@ -155,7 +163,7 @@ export function TripWizard({
               <TextAreaField fullWidth label={ar ? 'الوصف بالعربية' : 'Arabic description'} defaultValue={value(trip, 'descriptionAr')} dir="rtl" name="descriptionAr" placeholder={ar ? 'ما الذي يميز هذه الرحلة؟' : 'What makes this trip special?'} required rows={4} />
               <TextAreaField fullWidth label={ar ? 'الوصف بالإنجليزية' : 'English description'} defaultValue={value(trip, 'descriptionEn')} dir="ltr" name="descriptionEn" placeholder="What can travelers expect?" required rows={4} />
               {!editing && <TextField label={ar ? 'الرابط المختصر' : 'URL slug'} name="slug" dir="ltr" pattern="[a-z0-9-]+" placeholder="djanet-desert-weekend" />}
-              {!editing && role === 'admin' && <SelectField label={ar ? 'المنظم' : 'Organizer'} name="organizerId" required><option value="">{ar ? 'اختر المنظم' : 'Choose organizer'}</option>{organizers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>}
+              {!editing && role === 'admin' && <SelectField hint={ar ? 'اختر تريبي لتنظيم الفعالية مباشرة، أو أسندها إلى وكالة.' : 'Let Tripi organize the event directly, or assign it to an agency.'} label={ar ? 'الجهة المنظمة' : 'Event organizer'} name="organizerId"><option value="">{ar ? 'Tripi · تنظيم مباشر من المنصة' : 'Tripi · Platform organized'}</option>{organizers.filter((item) => item.name !== 'Tripi').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>}
             </div>
           </fieldset>
 

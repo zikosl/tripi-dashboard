@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { DashboardShell } from '../../../../components/dashboard-shell';
 import { DashboardSection } from '../../../../components/dashboard-section';
 import { AgencySettings } from '../../../../components/agency-settings';
+import { FinanceDashboard } from '../../../../components/finance-dashboard';
 
 type Copy = { ar: string; en: string };
 type Section = {
@@ -305,12 +306,13 @@ export default async function SectionPage({
     notFound();
   const allowed =
     role === 'admin'
-      ? ['trips', 'bookings', 'organizers', 'categories', 'destinations']
-      : ['trips', 'bookings', 'settings'];
+      ? ['trips', 'bookings', 'organizers', 'finance']
+      : ['trips', 'bookings', 'finance', 'settings'];
   if (!allowed.includes(section)) notFound();
+  const ar = locale === 'ar';
+  if (section === 'finance') return <DashboardShell locale={locale} role={role}><FinanceDashboard ar={ar} role={role} /></DashboardShell>;
   const page = sections[role][section];
   if (!page) notFound();
-  const ar = locale === 'ar';
 
   return (
     <DashboardShell locale={locale} role={role}>

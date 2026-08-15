@@ -18,10 +18,11 @@ import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../common/auth.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../uploads/local-storage.service.js';
+import { FinanceService } from '../finance/finance.service.js';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly db: PrismaService, private readonly storage: LocalStorageService) {}
+  constructor(private readonly db: PrismaService, private readonly storage: LocalStorageService, private readonly finance: FinanceService) {}
 
   async section(user: AuthUser, role: string, section: string) {
     if (role === 'admin') {
@@ -331,10 +332,8 @@ export class DashboardService {
   ) {
     const organizerId =
       user.role === 'SUPER_ADMIN'
-        ? input.organizerId
+        ? input.organizerId || (await this.platformOrganizer(user.sub)).id
         : await this.organizer(user);
-    if (!organizerId)
-      throw new BadRequestException('An organizer is required.');
     const startAt = tripStart(input.departureDate, input.departureTime);
     const endAt = new Date(startAt.getTime() + input.durationDays * 86_400_000);
     const bookingDeadline = validDate(input.bookingDeadline);
@@ -391,6 +390,32 @@ export class DashboardService {
     });
     await this.audit(user, 'CREATE', 'Trip', trip.id);
     return trip;
+  }
+
+  private platformOrganizer(verifiedById: string) {
+    return this.db.organizer.upsert({
+      where: { slug: 'tripi-platform' },
+      update: {
+        status: 'APPROVED',
+        isVerified: true,
+        verifiedAt: new Date(),
+        verifiedById,
+        deletedAt: null,
+      },
+      create: {
+        name: 'Tripi',
+        slug: 'tripi-platform',
+        description: 'Events organized directly by Tripi.',
+        email: 'events@tripi.local',
+        status: 'APPROVED',
+        isVerified: true,
+        verifiedAt: new Date(),
+        verifiedById,
+        approvedAt: new Date(),
+        approvedById: verifiedById,
+        defaultLocale: 'AR',
+      },
+    });
   }
 
   async updateTrip(
@@ -655,11 +680,16 @@ export class DashboardService {
   async deleteBooking(user: AuthUser, id: string) {
     const organizerId =
       user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
-    return this.db.$transaction(async (tx) => {
+    const result = await this.db.$transaction(async (tx) => {
       const booking = await tx.booking.findFirst({
         where: { id, ...(organizerId ? { organizerId } : {}) },
+        include: { financialEntry: true },
       });
       if (!booking) throw new NotFoundException('Booking not found.');
+      if (booking.financialEntry)
+        throw new BadRequestException(
+          'A booking with a financial ledger entry cannot be deleted. Cancel or reverse it instead.',
+        );
       if (
         !booking.status.startsWith('CANCELLED') &&
         !['EXPIRED', 'REJECTED'].includes(booking.status)
@@ -681,11 +711,12 @@ export class DashboardService {
       });
       return { id };
     });
+    return result;
   }
 
   async decideBooking(user: AuthUser, id: string, input: { decision: 'ACCEPT' | 'REJECT'; reason?: string }) {
     const organizerId = user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
-    return this.db.$transaction(async (tx) => {
+    const result = await this.db.$transaction(async (tx) => {
       const booking = await tx.booking.findFirst({ where: { id, ...(organizerId ? { organizerId } : {}) } });
       if (!booking) throw new NotFoundException('Booking not found.');
       if (booking.status !== 'PENDING_APPROVAL') throw new BadRequestException('Only pending reservations can be decided.');
@@ -776,7 +807,7 @@ export class DashboardService {
   ) {
     const organizerId =
       user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
-    return this.db.$transaction(async (tx) => {
+    const result = await this.db.$transaction(async (tx) => {
       const existing = await tx.booking.findFirst({
         where: { id, ...(organizerId ? { organizerId } : {}) },
         include: { payments: true },
@@ -838,6 +869,8 @@ export class DashboardService {
         });
       return item;
     });
+    if (input.status && ['CONFIRMED', 'COMPLETED', 'CANCELLED_BY_ORGANIZER'].includes(input.status)) await this.finance.syncBooking(id);
+    return result;
   }
 
   async createMember(
@@ -982,6 +1015,7 @@ export class DashboardService {
           where: { id: existing.tripId },
           data: { reservedSeats: { decrement: existing.seatCount } },
         });
+      await this.finance.syncBooking(id);
       await this.audit(user, 'STATUS_CHANGE', 'Booking', id, input);
       return item;
     }
@@ -1013,6 +1047,7 @@ export class DashboardService {
           confirmedAt: input.status === 'PAID' ? new Date() : undefined,
         },
       });
+      await this.finance.syncBooking(existing.bookingId);
       await this.audit(user, 'STATUS_CHANGE', 'Payment', id, input);
       return item;
     }

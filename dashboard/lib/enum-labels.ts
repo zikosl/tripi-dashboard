@@ -9,6 +9,9 @@ const labels: Record<string, [string, string]> = {
   SUPER_ADMIN: ['مدير عام', 'Super admin'], ORGANIZER_ADMIN: ['مدير المنظم', 'Organizer admin'], ORGANIZER_STAFF: ['موظف المنظم', 'Organizer staff'], CUSTOMER: ['عميل', 'Customer'],
   ADULT: ['بالغ', 'Adult'], CHILD: ['طفل', 'Child'], INFANT: ['رضيع', 'Infant'],
   Active: ['نشط', 'Active'], Inactive: ['غير نشط', 'Inactive'], Custom: ['مخصص', 'Custom'],
+  ELIGIBLE: ['جاهز للتسوية', 'Ready to settle'], PARTIALLY_SETTLED: ['مسوّى جزئيًا', 'Partially settled'], SETTLED: ['مسوّى', 'Settled'], REVERSED: ['معكوس', 'Reversed'], DISPUTED: ['محل نزاع', 'Disputed'],
+  AGENCY_OWES_TRIPI: ['مستحق لتريبي', 'Agency owes Tripi'], TRIPI_OWES_AGENCY: ['مستحق للوكالة', 'Tripi owes agency'],
+  PARTIALLY_PAID: ['مدفوع جزئيًا', 'Partially paid'],
 };
 
 export function enumLabel(value: unknown, ar: boolean) {

@@ -27,6 +27,7 @@ import {
 } from 'class-validator';
 import { CurrentUser, type AuthUser, JwtGuard } from '../common/auth.js';
 import { DashboardService } from './dashboard.service.js';
+import { FinanceService } from '../finance/finance.service.js';
 
 class CreateOrganizerDto {
   @IsString() @MinLength(2) name!: string;
@@ -187,11 +188,30 @@ class ComplaintDto {
   @IsOptional() @IsString() organizerId?: string;
   @IsOptional() @IsString() bookingId?: string;
 }
+class CreateSettlementDto {
+  @IsString() organizerId!: string;
+  @IsEnum(['AGENCY_OWES_TRIPI', 'TRIPI_OWES_AGENCY']) direction!: 'AGENCY_OWES_TRIPI' | 'TRIPI_OWES_AGENCY';
+  @IsString() periodStart!: string;
+  @IsString() periodEnd!: string;
+  @IsOptional() @IsString() notes?: string;
+}
+class SettlementPaymentDto {
+  @IsNumber() @Min(0.01) amount!: number;
+  @IsOptional() @IsString() transactionReference?: string;
+  @IsOptional() @IsString() notes?: string;
+  @IsOptional() @IsString() paidAt?: string;
+}
 
 @Controller('dashboard')
 @UseGuards(JwtGuard)
 export class DashboardController {
-  constructor(private readonly dashboard: DashboardService) {}
+  constructor(private readonly dashboard: DashboardService, private readonly finance: FinanceService) {}
+  @Get('finance/summary') financeSummary(@CurrentUser() user: AuthUser) { return this.finance.summary(user); }
+  @Get('finance/entries') financeEntries(@CurrentUser() user: AuthUser) { return this.finance.entries(user); }
+  @Get('finance/settlements') financeSettlements(@CurrentUser() user: AuthUser) { return this.finance.settlements(user); }
+  @Post('finance/settlements') createSettlement(@CurrentUser() user: AuthUser, @Body() dto: CreateSettlementDto) { return this.finance.createSettlement(user, dto); }
+  @Patch('finance/settlements/:id/approve') approveSettlement(@CurrentUser() user: AuthUser, @Param('id') id: string) { return this.finance.approve(user, id); }
+  @Post('finance/settlements/:id/payments') settlementPayment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SettlementPaymentDto) { return this.finance.recordPayment(user, id, dto); }
   @Get(':role/:section') section(
     @CurrentUser() user: AuthUser,
     @Param('role') role: string,

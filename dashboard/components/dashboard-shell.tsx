@@ -7,8 +7,10 @@ import {
   IoCalendarClearOutline,
   IoGridOutline,
   IoLogOutOutline,
+  IoMoonOutline,
   IoPeopleOutline,
   IoSettingsOutline,
+  IoSunnyOutline,
   IoWalletOutline,
 } from 'react-icons/io5';
 import { usePathname, useRouter } from 'next/navigation';
@@ -45,7 +47,16 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(false);
+  const [dark, setDark] = useState(false);
   const overview = `/${locale}/${role}`;
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('tripi.dashboardTheme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const nextDark = savedTheme ? savedTheme === 'dark' : prefersDark;
+    document.documentElement.dataset.theme = nextDark ? 'dark' : 'light';
+    setDark(nextDark);
+  }, []);
 
   useEffect(() => {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
@@ -108,6 +119,13 @@ export function DashboardShell({
     return () => controller.abort();
   }, [locale, role, router]);
 
+  function toggleTheme() {
+    const nextDark = !dark;
+    setDark(nextDark);
+    document.documentElement.dataset.theme = nextDark ? 'dark' : 'light';
+    localStorage.setItem('tripi.dashboardTheme', nextDark ? 'dark' : 'light');
+  }
+
   async function logout() {
     const refreshToken = sessionStorage.getItem('tripi.refreshToken');
     if (refreshToken) {
@@ -157,6 +175,11 @@ export function DashboardShell({
         <div className="tagline">
           {ar ? 'لوحة تحكم تريبي' : 'Tripi Dashboard'}
         </div>
+        <div className="workspace-label">
+          {role === 'admin'
+            ? ar ? 'مساحة الإدارة' : 'Admin workspace'
+            : ar ? 'مساحة المنظم' : 'Organizer workspace'}
+        </div>
         <nav
           className="nav"
           aria-label={ar ? 'التنقل الرئيسي' : 'Main navigation'}
@@ -183,6 +206,15 @@ export function DashboardShell({
           })}
         </nav>
         <div className="sidebar-footer">
+          <button
+            aria-label={dark ? (ar ? 'استخدام الوضع الفاتح' : 'Use light mode') : (ar ? 'استخدام الوضع الداكن' : 'Use dark mode')}
+            className="text-button theme-toggle"
+            onClick={toggleTheme}
+            type="button"
+          >
+            {dark ? <IoSunnyOutline aria-hidden="true" /> : <IoMoonOutline aria-hidden="true" />}
+            <span>{dark ? (ar ? 'الوضع الفاتح' : 'Light mode') : (ar ? 'الوضع الداكن' : 'Dark mode')}</span>
+          </button>
           <Link href={`/${locale}/privacy`}>
             {ar ? 'سياسة الخصوصية' : 'Privacy Policy'}
           </Link>

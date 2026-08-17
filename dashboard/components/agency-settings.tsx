@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { IoCheckmarkCircleOutline, IoLocationOutline } from 'react-icons/io5';
 import { LocationMapPicker } from './location-map-picker';
+import { EmptyState, LoadingState, PageHeader } from './ui/dashboard-ui';
 
 type Wilaya = {
   code: string;
@@ -27,6 +28,7 @@ export function AgencySettings({ ar }: { ar: boolean }) {
   const [wilaya, setWilaya] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string>();
   const selected = wilayas.find(
     (item) => item.nameEn === wilaya || item.nameAr === wilaya,
   );
@@ -43,13 +45,14 @@ export function AgencySettings({ ar }: { ar: boolean }) {
       const value = settings.data?.items?.[0] ?? settings.items?.[0];
       setAgency(value);
       setWilaya(value?.agencyWilaya ?? '');
-    });
+    }).catch((cause) => setError(cause instanceof Error ? cause.message : 'Request failed'));
   }, [apiUrl]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setSaved(false);
+    setError(undefined);
     const body: Record<string, unknown> = Object.fromEntries(
       new FormData(event.currentTarget),
     );
@@ -69,24 +72,25 @@ export function AgencySettings({ ar }: { ar: boolean }) {
         body: JSON.stringify(body),
       },
     );
+    if (!response.ok) {
+      setSaving(false);
+      setError(ar ? 'تعذر حفظ إعدادات الوكالة.' : 'Could not save agency settings.');
+      return;
+    }
     setSaving(false);
-    if (!response.ok) throw new Error('Could not save agency location.');
     setSaved(true);
   }
 
+  if (error && !agency) return <EmptyState error title={ar ? 'تعذر تحميل الإعدادات' : 'Could not load settings'} description={error} />;
+  if (!agency) return <LoadingState label={ar ? 'جارٍ تحميل إعدادات الوكالة…' : 'Loading agency settings…'} />;
+
   return (
     <>
-      <header className="page-header">
-        <div>
-          <span className="section-kicker">Tripi Organizer</span>
-          <h1>{ar ? 'موقع الوكالة' : 'Agency location'}</h1>
-          <p className="muted">
-            {ar
-              ? 'سيتم اقتراح هذا الموقع تلقائيًا كنقطة انطلاق عند إنشاء رحلة.'
-              : 'This location will be suggested automatically when creating a trip.'}
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Tripi Organizer"
+        title={ar ? 'موقع الوكالة' : 'Agency location'}
+        description={ar ? 'سيتم اقتراح هذا الموقع تلقائيًا كنقطة انطلاق عند إنشاء رحلة.' : 'This location will be suggested automatically when creating a trip.'}
+      />
       <form
         className="card settings-form"
         onSubmit={(event) => void save(event)}
@@ -158,15 +162,14 @@ export function AgencySettings({ ar }: { ar: boolean }) {
             <input defaultValue={agency?.maxTravelersPerBooking ?? 10} min="1" max="20" name="maxTravelersPerBooking" required type="number" />
           </label>
         </div>
-        {agency && (
-          <LocationMapPicker
+        <LocationMapPicker
             ar={ar}
             latitudeName="agencyLatitude"
             longitudeName="agencyLongitude"
             defaultLatitude={Number(agency.agencyLatitude) || undefined}
             defaultLongitude={Number(agency.agencyLongitude) || undefined}
-          />
-        )}
+        />
+        {error && <p className="form-error" role="alert">{error}</p>}
         <button className="settings-save" disabled={saving} type="submit">
           {saved && <IoCheckmarkCircleOutline />}
           {saving

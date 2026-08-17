@@ -14,6 +14,7 @@ import {
 import { LocationMapPicker } from './location-map-picker';
 import { SelectField, TextAreaField, TextField } from './ui/form-controls';
 import { DatePickerField, TimePickerField } from './ui/schedule-controls';
+import { LoadingState, PageHeader } from './ui/dashboard-ui';
 
 type Item = Record<string, unknown>;
 type Wilaya = {
@@ -139,13 +140,11 @@ export function TripWizard({
     }
   }
 
-  if (loading) return <div className="card wizard-loading"><span className="spinner" />{ar ? 'جارٍ تحميل الرحلة…' : 'Loading trip…'}</div>;
+  if (loading) return <LoadingState label={ar ? 'جارٍ تحميل الرحلة…' : 'Loading trip…'} />;
 
   return (
     <>
-      <header className="page-header wizard-page-header">
-        <div><span className="section-kicker">{editing ? (ar ? 'تعديل الرحلة' : 'Edit trip') : (ar ? 'رحلة جديدة' : 'New trip')}</span><h1>{editing ? (ar ? 'تحديث تفاصيل الرحلة' : 'Update trip details') : (ar ? 'إنشاء رحلة' : 'Create a trip')}</h1><p>{ar ? 'أكمل الخطوات القصيرة واحفظ الرحلة عندما تصبح جاهزة.' : 'Complete the short steps and save when the trip is ready.'}</p></div>
-      </header>
+      <PageHeader eyebrow={editing ? (ar ? 'تعديل الرحلة' : 'Edit trip') : (ar ? 'رحلة جديدة' : 'New trip')} title={editing ? (ar ? 'تحديث تفاصيل الرحلة' : 'Update trip details') : (ar ? 'إنشاء رحلة' : 'Create a trip')} description={ar ? 'أكمل الخطوات القصيرة واحفظ الرحلة عندما تصبح جاهزة.' : 'Complete the short steps and save when the trip is ready.'}/>
       <div className="wizard-layout">
         <aside className="card wizard-steps" aria-label={ar ? 'خطوات الرحلة' : 'Trip steps'}>
           {steps.map(([Icon, arabic, english], index) => <button className={`${step === index + 1 ? 'active' : ''}${step > index + 1 ? ' complete' : ''}`} key={english} onClick={() => step > index + 1 && setStep(index + 1)} type="button"><span>{step > index + 1 ? <IoCheckmark /> : <Icon />}</span><div><small>{ar ? `الخطوة ${index + 1}` : `Step ${index + 1}`}</small><strong>{ar ? arabic : english}</strong></div></button>)}

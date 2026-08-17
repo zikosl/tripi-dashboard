@@ -17,6 +17,8 @@ import {
 import { AsyncButton } from './async-button';
 import { LocationMapPicker } from './location-map-picker';
 import { enumLabel } from '../lib/enum-labels';
+import { BookingPreviewDetails } from './booking-preview-details';
+import { MetricCard, PageHeader, StatusBadge } from './ui/dashboard-ui';
 
 type Metric = { label: string; value: string };
 type Item = Record<string, unknown>;
@@ -555,12 +557,10 @@ export function DashboardSection({
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <h1>{title}</h1>
-          <p className="muted">{description}</p>
-        </div>
-        {action && (createFields[key] || exportable) && (
+      <PageHeader
+        title={title}
+        description={description}
+        action={action && (createFields[key] || exportable) ? (
           <AsyncButton
             className="primary-action"
             onAction={
@@ -585,8 +585,8 @@ export function DashboardSection({
             )}
             {action}
           </AsyncButton>
-        )}
-      </header>
+        ) : undefined}
+      />
       {notice && (
         <div className="notice" role="status">
           <span>{notice}</span>
@@ -603,10 +603,7 @@ export function DashboardSection({
       {liveMetrics && (
         <section className="grid metrics-grid">
           {liveMetrics.map((metric) => (
-            <article className="card" key={metric.label}>
-              <span className="muted">{metric.label}</span>
-              <div className="metric">{metric.value}</div>
-            </article>
+            <MetricCard key={metric.label} label={metric.label} value={metric.value} />
           ))}
         </section>
       )}
@@ -682,7 +679,7 @@ export function DashboardSection({
                     {row.cells.map((cell, index) => (
                       <td key={index}>
                         {index === row.cells.length - 1 ? (
-                          <span className="badge">{cell}</span>
+                          <StatusBadge value={row.status ?? cell} label={cell} />
                         ) : (
                           cell
                         )}
@@ -703,6 +700,7 @@ export function DashboardSection({
                           )}
                           {section === 'bookings' && row.status === 'PENDING_APPROVAL' && <><AsyncButton className="row-action" onAction={()=>decideBooking(row,'ACCEPT')} pendingLabel="…"><IoPowerOutline aria-hidden="true" />{ar?'قبول':'Accept'}</AsyncButton><AsyncButton className="row-action danger-action" onAction={()=>decideBooking(row,'REJECT')} pendingLabel="…"><IoClose aria-hidden="true" />{ar?'رفض':'Decline'}</AsyncButton></>}
                           {section === 'organizers' && role === 'admin' && <AsyncButton className="row-action" onAction={()=>toggleVerification(row)} pendingLabel="…"><IoPowerOutline aria-hidden="true" />{row.item?.isVerified?(ar?'إلغاء التوثيق':'Unverify'):(ar?'توثيق':'Verify')}</AsyncButton>}
+                          {section === 'organizers' && role === 'admin' && <button className="row-action secondary-action" type="button" onClick={()=>window.location.assign(`/${ar?'ar':'en'}/admin/organizers/${row.id}`)}><IoEyeOutline aria-hidden="true" />{ar?'فتح الملف':'Open'}</button>}
                           {editFields[section] && (
                             <button
                               className="row-action secondary-action"
@@ -1099,126 +1097,11 @@ export function DashboardSection({
                 <IoClose aria-hidden="true" />
               </button>
             </header>
-            <PreviewDetails ar={ar} item={preview.item ?? {}} apiUrl={apiUrl} onChanged={() => { setPreview(null); setRevision((value) => value + 1); }} />
+            <BookingPreviewDetails ar={ar} item={preview.item ?? {}} apiUrl={apiUrl} onChanged={() => { setPreview(null); setRevision((value) => value + 1); }} />
           </section>
         </div>
       )}
     </>
-  );
-}
-
-function PreviewDetails({ item, ar, apiUrl, onChanged }: { item: Item; ar: boolean; apiUrl: string; onChanged: () => void }) {
-  const [travelerEditor, setTravelerEditor] = useState<Item | null>(null);
-  const [travelerSaving, setTravelerSaving] = useState(false);
-  const [travelerError, setTravelerError] = useState<string>();
-  const customer = item.customer as Item | undefined;
-  const trip = item.trip as Item | undefined;
-  const translations = (trip?.translations as Item[] | undefined) ?? [];
-  const travelers = (item.travelers as Item[] | undefined) ?? [];
-  const payments = (item.payments as Item[] | undefined) ?? [];
-  const saveTraveler = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (travelerSaving || !travelerEditor) return;
-    setTravelerSaving(true);
-    setTravelerError(undefined);
-    const body = Object.fromEntries(new FormData(event.currentTarget));
-    try {
-      await api(`${apiUrl}/dashboard/bookings/${item.id}/travelers${travelerEditor.id ? `/${travelerEditor.id}` : ''}`, {
-        method: travelerEditor.id ? 'PATCH' : 'POST',
-        body: JSON.stringify(body),
-      });
-      setTravelerEditor(null);
-      onChanged();
-    } catch (cause) {
-      setTravelerError(message(cause, ar));
-      setTravelerSaving(false);
-    }
-  };
-  const removeTraveler = async (traveler: Item) => { if (!window.confirm(ar ? 'حذف هذا المسافر؟' : 'Remove this traveler?')) return; await api(`${apiUrl}/dashboard/bookings/${item.id}/travelers/${traveler.id}`, { method: 'DELETE' }); onChanged(); };
-  const detail = (label: string, value: unknown) => (
-    <div>
-      <span className="muted">{label}</span>
-      <strong>{String(value ?? '—')}</strong>
-    </div>
-  );
-  return (
-    <div className="preview-content">
-      <div className="preview-grid">
-        {detail(
-          ar ? 'العميل' : 'Customer',
-          `${customer?.firstName ?? ''} ${customer?.lastName ?? ''}`,
-        )}
-        {detail(ar ? 'البريد' : 'Email', customer?.email)}
-        {detail(
-          ar ? 'الرحلة' : 'Trip',
-          translations.find((value) => value.locale === (ar ? 'AR' : 'EN'))
-            ?.title,
-        )}
-        {detail(ar ? 'المقاعد' : 'Seats', item.seatCount)}
-        {detail(ar ? 'الحالة' : 'Status', enumLabel(item.status, ar))}
-        {detail(ar ? 'الدفع' : 'Payment', enumLabel(item.paymentStatus, ar))}
-        {detail(
-          ar ? 'الإجمالي' : 'Total',
-          `${item.totalAmount ?? 0} ${item.currency ?? ''}`,
-        )}
-        {detail(
-          ar ? 'تاريخ الإنشاء' : 'Created',
-          new Date(String(item.createdAt)).toLocaleString(
-            ar ? 'ar-DZ' : 'en-DZ',
-          ),
-        )}
-      </div>
-      <section>
-        <div className="settings-heading"><h3>{ar ? 'المسافرون' : 'Travelers'}</h3><button className="secondary-action" type="button" onClick={()=>{setTravelerError(undefined);setTravelerEditor({});}}><IoAdd />{ar?'إضافة':'Add traveler'}</button></div>
-        <div className="preview-list">
-          {travelers.map((traveler, index) => (
-            <div key={String(traveler.id ?? index)}>
-              <strong>{`${traveler.firstName ?? (ar?'بدون اسم':'Unnamed')} ${traveler.lastName ?? ''}`}</strong>
-              <span className="muted">
-                {traveler.isPrimary
-                  ? ar
-                    ? 'المسافر الرئيسي'
-                    : 'Primary traveler'
-                  : ar
-                    ? `المسافر ${index + 1}`
-                    : `Traveler ${index + 1}`} · {enumLabel(traveler.passengerType ?? 'ADULT', ar)}
-              </span>
-              <div className="row-actions"><button className="row-action secondary-action" type="button" onClick={()=>{setTravelerError(undefined);setTravelerEditor(traveler);}}><IoCreateOutline />{ar?'تعديل':'Edit'}</button><button className="row-action danger-action" type="button" onClick={()=>void removeTraveler(traveler)}><IoTrashOutline />{ar?'حذف':'Remove'}</button></div>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section>
-        <h3>{ar ? 'المدفوعات' : 'Payments'}</h3>
-        <div className="preview-list">
-          {payments.map((payment, index) => (
-            <div key={String(payment.id ?? index)}>
-              <strong>{`${payment.amount ?? 0} ${payment.currency ?? ''}`}</strong>
-              <span className="muted">{`${enumLabel(payment.method, ar)} · ${enumLabel(payment.status, ar)}`}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-      {travelerEditor && (
-        <div className="traveler-dialog-backdrop" onMouseDown={() => !travelerSaving && setTravelerEditor(null)} role="presentation">
-          <section aria-labelledby="traveler-dialog-title" aria-modal="true" className="traveler-dialog card" onMouseDown={(event) => event.stopPropagation()} role="dialog">
-            <header>
-              <div><span className="modal-kicker">{travelerEditor.id ? (ar ? 'تحديث المسافر' : 'Update traveler') : (ar ? 'مسافر جديد' : 'New traveler')}</span><h3 id="traveler-dialog-title">{travelerEditor.id ? (ar ? 'تعديل بيانات المسافر' : 'Edit traveler') : (ar ? 'إضافة مسافر' : 'Add traveler')}</h3></div>
-              <button aria-label={ar ? 'إغلاق' : 'Close'} className="modal-close" disabled={travelerSaving} onClick={() => setTravelerEditor(null)} type="button"><IoClose /></button>
-            </header>
-            <form onSubmit={saveTraveler}>
-              {travelerError && <p className="form-error" role="alert">{travelerError}</p>}
-              <div className="traveler-dialog-grid">
-                <label>{ar ? 'الاسم' : 'First name'}<input autoFocus defaultValue={String(travelerEditor.firstName ?? '')} disabled={travelerSaving} name="firstName" placeholder={ar ? 'اختياري' : 'Optional'} /></label>
-                <label>{ar ? 'اللقب' : 'Last name'}<input defaultValue={String(travelerEditor.lastName ?? '')} disabled={travelerSaving} name="lastName" placeholder={ar ? 'اختياري' : 'Optional'} /></label>
-                <label className="full-field">{ar ? 'نوع المسافر' : 'Traveler type'}<select defaultValue={String(travelerEditor.passengerType ?? 'ADULT')} disabled={travelerSaving} name="passengerType" required><option value="ADULT">{ar ? 'بالغ (12 سنة فأكثر)' : 'Adult (12+)'}</option><option value="CHILD">{ar ? 'طفل (2–11 سنة)' : 'Child (2–11)'}</option><option value="INFANT">{ar ? 'رضيع (أقل من سنتين)' : 'Infant (under 2)'}</option></select></label>
-              </div>
-              <footer><button className="secondary-action" disabled={travelerSaving} onClick={() => setTravelerEditor(null)} type="button">{ar ? 'إلغاء' : 'Cancel'}</button><button className="primary-action" disabled={travelerSaving} type="submit">{travelerSaving && <span className="spinner" />}{travelerSaving ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : (ar ? 'حفظ المسافر' : 'Save traveler')}</button></footer>
-            </form>
-          </section>
-        </div>
-      )}
-    </div>
   );
 }
 

@@ -106,6 +106,9 @@ export function LoginForm({ locale }: { locale: Locale }) {
   return (
     <main className="login">
       <section className="card">
+        <Link className="login-language-link" href={`/${locale === 'ar' ? 'en' : 'ar'}/login`}>
+          {locale === 'ar' ? 'English' : 'العربية'}
+        </Link>
         <div className="login-brand">
           <Image
             className="brand-icon"

@@ -1344,6 +1344,147 @@ export class DashboardService {
     }
   }
 
+  async organizerWorkspace(user: AuthUser, organizerId: string) {
+    this.admin(user);
+    const organizer = await this.db.organizer.findFirst({
+      where: { id: organizerId, deletedAt: null },
+      include: {
+        members: {
+          orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }],
+          include: {
+            user: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                phone: true,
+                role: true,
+                status: true,
+                lastLoginAt: true,
+                createdAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!organizer) throw new NotFoundException('Organizer not found.');
+
+    const [trips, bookings, agencyReviews, tripReviews, complaints, entries, settlements] =
+      await Promise.all([
+        this.db.trip.findMany({
+          where: { organizerId, deletedAt: null },
+          orderBy: { updatedAt: 'desc' },
+          take: 100,
+          include: {
+            translations: true,
+            images: { where: { isCover: true }, take: 1 },
+            _count: { select: { bookings: true, reviews: true } },
+          },
+        }),
+        this.db.booking.findMany({
+          where: { organizerId },
+          orderBy: { updatedAt: 'desc' },
+          take: 150,
+          include: {
+            customer: { select: { firstName: true, lastName: true, email: true } },
+            trip: { select: { translations: true, startAt: true, endAt: true } },
+            payments: { orderBy: { createdAt: 'desc' } },
+            travelers: true,
+          },
+        }),
+        this.db.agencyReview.findMany({
+          where: { organizerId },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          include: {
+            customer: { select: { firstName: true, lastName: true } },
+            booking: { select: { bookingReference: true } },
+          },
+        }),
+        this.db.tripReview.findMany({
+          where: { trip: { organizerId } },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          include: {
+            customer: { select: { firstName: true, lastName: true } },
+            trip: { select: { translations: true } },
+            booking: { select: { bookingReference: true } },
+          },
+        }),
+        this.db.complaint.findMany({
+          where: { organizerId },
+          orderBy: { updatedAt: 'desc' },
+          take: 100,
+        }),
+        this.db.financialEntry.findMany({
+          where: { organizerId },
+          orderBy: { createdAt: 'desc' },
+          take: 250,
+          include: { booking: { select: { bookingReference: true } } },
+        }),
+        this.db.settlement.findMany({
+          where: { organizerId },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          include: { payments: { orderBy: { paidAt: 'desc' } }, lines: true },
+        }),
+      ]);
+
+    const resourceIds = [organizerId, ...trips.map((item) => item.id), ...bookings.map((item) => item.id)];
+    const activity = await this.db.auditLog.findMany({
+      where: { resourceId: { in: resourceIds } },
+      orderBy: { createdAt: 'desc' },
+      take: 150,
+    });
+    const activeEntries = entries.filter((entry) => entry.status !== 'REVERSED');
+    const sum = (values: Array<{ toString(): string }>) =>
+      values.reduce<number>((total, value) => total + Number(value.toString()), 0);
+    const outstanding = (direction: 'AGENCY_OWES_TRIPI' | 'TRIPI_OWES_AGENCY') =>
+      activeEntries
+        .filter((entry) => entry.direction === direction && ['ELIGIBLE', 'PARTIALLY_SETTLED'].includes(entry.status))
+        .reduce((total, entry) => total + Number(entry.amountDue) - Number(entry.settledAmount), 0);
+    const paidRevenue = bookings
+      .filter((booking) => booking.paymentStatus === 'PAID')
+      .reduce((total, booking) => total + Number(booking.totalAmount), 0);
+    const occupied = trips.reduce((total, trip) => total + trip.reservedSeats, 0);
+    const capacity = trips.reduce((total, trip) => total + trip.totalSeats, 0);
+    const allRatings = [...agencyReviews, ...tripReviews].map((review) => review.rating);
+
+    return {
+      organizer,
+      metrics: {
+        trips: trips.length,
+        bookings: bookings.length,
+        paidRevenue,
+        occupancy: capacity ? Math.round((occupied / capacity) * 100) : 0,
+        averageRating: allRatings.length
+          ? Number((allRatings.reduce((total, rating) => total + rating, 0) / allRatings.length).toFixed(1))
+          : 0,
+        reviewCount: allRatings.length,
+      },
+      finance: {
+        grossBookings: sum(activeEntries.map((entry) => entry.grossBookingAmount)),
+        tripiCommission: sum(activeEntries.map((entry) => entry.commissionAmount)),
+        agencyBenefits: sum(activeEntries.map((entry) => entry.agencyBenefitAmount)),
+        agencyOwesTripi: outstanding('AGENCY_OWES_TRIPI'),
+        tripiOwesAgency: outstanding('TRIPI_OWES_AGENCY'),
+        unresolvedAmount: activeEntries
+          .filter((entry) => ['PENDING', 'DISPUTED'].includes(entry.status))
+          .reduce((total, entry) => total + Number(entry.amountDue) - Number(entry.settledAmount), 0),
+        settledAmount: sum(activeEntries.map((entry) => entry.settledAmount)),
+      },
+      trips,
+      bookings,
+      reviews: { agency: agencyReviews, trips: tripReviews },
+      complaints,
+      entries,
+      settlements,
+      activity,
+    };
+  }
+
   private bookings(organizerId?: string) {
     return this.db.booking.findMany({
       where: organizerId ? { organizerId } : {},

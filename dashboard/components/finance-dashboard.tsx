@@ -5,6 +5,7 @@ import { IoAdd, IoCheckmarkCircleOutline, IoClose, IoReceiptOutline, IoRefresh, 
 import { enumLabel } from '../lib/enum-labels';
 import { SelectField, TextAreaField, TextField } from './ui/form-controls';
 import { DatePickerField } from './ui/schedule-controls';
+import { PageHeader } from './ui/dashboard-ui';
 
 type Summary = { grossBookings: string; tripiCommission: string; agencyBenefits: string; agencyOwesTripi: string; tripiOwesAgency: string; unresolvedAmount: string; settledAmount: string; entryCount: number };
 type Entry = { id: string; direction: string; status: string; paymentMethod: string; grossBookingAmount: string; commissionRate: string; commissionAmount: string; agencyBenefitAmount: string; amountDue: string; settledAmount: string; eligibleAt?: string; organizer: { id: string; name: string }; booking: { bookingReference: string } };
@@ -64,7 +65,7 @@ export function FinanceDashboard({ ar, role }: { ar: boolean; role: 'admin' | 'o
   ];
 
   return <>
-    <header className="page-header"><div><span className="section-kicker">{ar ? 'الحسابات' : 'Financial operations'}</span><h1>{ar ? 'العمولات والتسويات' : 'Commissions & settlements'}</h1><p>{ar ? 'تتبّع عمولة تريبي، أرباح الوكالات، والمبالغ المعلّقة حسب كل حجز.' : 'Track Tripi commission, agency benefits, and unresolved balances per booking.'}</p></div>{role === 'admin' && <button className="primary-action" onClick={() => { setError(undefined); setDialog('settlement'); }}><IoAdd />{ar ? 'إنشاء تسوية' : 'Create settlement'}</button>}</header>
+    <PageHeader eyebrow={ar ? 'الحسابات' : 'Financial operations'} title={ar ? 'العمولات والتسويات' : 'Commissions & settlements'} description={ar ? 'تتبّع عمولة تريبي، أرباح الوكالات، والمبالغ المعلّقة حسب كل حجز.' : 'Track Tripi commission, agency benefits, and unresolved balances per booking.'} action={role === 'admin' ? <button className="primary-action" onClick={() => { setError(undefined); setDialog('settlement'); }}><IoAdd />{ar ? 'إنشاء تسوية' : 'Create settlement'}</button> : undefined}/>
     {error && <div className="notice finance-error"><span>{error}</span><button onClick={() => setError(undefined)}><IoClose /></button></div>}
     <section className="finance-metrics">{metrics.map(([label, amount, tone]) => <article className={`card finance-metric ${tone}`} key={label}><span>{label}</span><strong>{money(amount, ar)}</strong><small>DZD</small></article>)}</section>
     <div className="finance-tabs"><button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')}><IoReceiptOutline />{ar ? 'سجل الحجوزات' : 'Booking ledger'}<span>{entries.length}</span></button><button className={tab === 'settlements' ? 'active' : ''} onClick={() => setTab('settlements')}><IoWalletOutline />{ar ? 'التسويات' : 'Settlements'}<span>{settlements.length}</span></button><button aria-label={ar ? 'تحديث' : 'Refresh'} className="finance-refresh" disabled={loading} onClick={() => void load()}><IoRefresh /></button></div>

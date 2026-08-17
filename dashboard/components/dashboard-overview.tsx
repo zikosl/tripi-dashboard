@@ -10,6 +10,7 @@ import {
   IoWalletOutline,
 } from 'react-icons/io5';
 import { AsyncButton } from './async-button';
+import { EmptyState, MetricCard } from './ui/dashboard-ui';
 
 type Data = {
   metrics: Record<string, number | string>;
@@ -67,12 +68,11 @@ export function DashboardOverview({
 
   if (error)
     return (
-      <section className="card empty-state" role="alert">
-        <strong>
-          {ar ? 'تعذر تحميل لوحة التحكم' : 'Could not load the dashboard'}
-        </strong>
-        <p className="muted">{error}</p>
-        <AsyncButton
+      <EmptyState
+        error
+        title={ar ? 'تعذر تحميل لوحة التحكم' : 'Could not load the dashboard'}
+        description={error}
+        action={<AsyncButton
           className="secondary-action"
           onAction={() => {
             setError(null);
@@ -81,8 +81,8 @@ export function DashboardOverview({
           pendingLabel={ar ? 'جارٍ المحاولة…' : 'Retrying…'}
         >
           {ar ? 'إعادة المحاولة' : 'Retry'}
-        </AsyncButton>
-      </section>
+        </AsyncButton>}
+      />
     );
   if (!data)
     return (
@@ -117,17 +117,12 @@ export function DashboardOverview({
           const Icon =
             metricIcons[key as keyof typeof metricIcons] ?? IoPulseOutline;
           return (
-            <article className="card metric-card" key={key}>
-              <div className="metric-heading">
-                <span className="muted">
-                  {labels[key as keyof typeof labels]?.[ar ? 0 : 1] ?? key}
-                </span>
-                <span className="metric-icon" aria-hidden="true">
-                  <Icon />
-                </span>
-              </div>
-              <div className="metric">{value}</div>
-            </article>
+            <MetricCard
+              icon={<Icon />}
+              key={key}
+              label={labels[key as keyof typeof labels]?.[ar ? 0 : 1] ?? key}
+              value={value}
+            />
           );
         })}
       </section>

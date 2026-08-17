@@ -212,6 +212,12 @@ export class DashboardController {
   @Post('finance/settlements') createSettlement(@CurrentUser() user: AuthUser, @Body() dto: CreateSettlementDto) { return this.finance.createSettlement(user, dto); }
   @Patch('finance/settlements/:id/approve') approveSettlement(@CurrentUser() user: AuthUser, @Param('id') id: string) { return this.finance.approve(user, id); }
   @Post('finance/settlements/:id/payments') settlementPayment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SettlementPaymentDto) { return this.finance.recordPayment(user, id, dto); }
+  @Get('admin/organizers/:id/workspace') organizerWorkspace(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.dashboard.organizerWorkspace(user, id);
+  }
   @Get(':role/:section') section(
     @CurrentUser() user: AuthUser,
     @Param('role') role: string,

@@ -1,7 +1,6 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 
@@ -110,14 +109,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
           {locale === 'ar' ? 'English' : 'العربية'}
         </Link>
         <div className="login-brand">
-          <Image
-            className="brand-icon"
-            src="/tripi-dashboard-icon.png"
-            width={64}
-            height={64}
-            alt=""
-            priority
-          />
+          <span className="brand-mark" aria-hidden="true">T</span>
           <span className="brand">Tripi</span>
         </div>
         <p className="muted">{text.welcome}</p>

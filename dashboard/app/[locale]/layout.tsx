@@ -1,21 +1,52 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/600.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import '../globals.css';
-import '../dashboard.css';
-import '../modern-dashboard.css';
-import '../design-system.css';
+import '../../styles/tokens.css';
+import '../../styles/base.css';
+import '../../styles/components.css';
+import { PwaRegister } from '../../components/shell/pwa-register';
+
 export const metadata: Metadata = {
   title: { default: 'Tripi Dashboard', template: '%s | Tripi' },
-  description: 'Manage trips, bookings, travelers, and payments with Tripi.',
+  description: 'Manage trips, participants, and agency credit with Tripi.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Tripi',
+  },
   icons: {
     icon: '/tripi-dashboard-icon.png',
     apple: '/tripi-dashboard-icon.png',
   },
 };
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f8f8fa' },
+    { media: '(prefers-color-scheme: dark)', color: '#09090b' },
+  ],
+};
+
+// Runs before React hydration so dark/light mode never flashes on reload.
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('tripi.dashboardTheme');
+    var theme = saved === 'dark' || saved === 'light'
+      ? saved
+      : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+  } catch (e) {}
+})();
+`;
+
 export default async function Layout({
   children,
   params,
@@ -25,8 +56,18 @@ export default async function Layout({
 }) {
   const { locale } = await params;
   return (
-    <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <body>{children}</body>
+    <html
+      lang={locale}
+      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>
+        <PwaRegister />
+        {children}
+      </body>
     </html>
   );
 }

@@ -1,0 +1,137 @@
+/* ==========================================================================
+   Tripi Dashboard — Design Tokens (Single Source of Truth)
+   90% neutral monochrome (Zinc), 10% purposeful brand orange (#F05A18).
+   Supports light & true neutral dark modes with zero hardcoded patches.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Brand Accent (used sparingly: brand mark, active dot, focus, key CTA) */
+  --brand: #f05a18;
+  --brand-hover: #d94b0f;
+  --brand-strong: #c2410c;
+  --brand-soft: rgba(240, 90, 24, 0.09);
+  --brand-ring: rgba(240, 90, 24, 0.22);
+
+  /* Primary Action (Modern Linear/Vercel monochrome button) */
+  --action-bg: #18181b;
+  --action-bg-hover: #27272a;
+  --action-fg: #fafafa;
+
+  /* Neutrals — Light */
+  --canvas: #f8f8fa;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-subtle: #f4f4f5;
+  --surface-hover: #f0f0f2;
+  --sidebar-bg: #fbfbfc;
+
+  /* Text */
+  --ink: #09090b;
+  --ink-secondary: #3f3f46;
+  --muted: #64646d;
+  --subtle: #8e8e98;
+
+  /* Borders (hairlines over heavy shadows) */
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --border-subtle: #ececef;
+
+  /* Semantic Statuses */
+  --success: #0f766e;
+  --success-soft: rgba(15, 118, 110, 0.09);
+  --success-border: rgba(15, 118, 110, 0.22);
+
+  --warning: #b45309;
+  --warning-soft: rgba(217, 119, 6, 0.1);
+  --warning-border: rgba(217, 119, 6, 0.24);
+
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.22);
+
+  --info: #2563eb;
+  --info-soft: rgba(37, 99, 235, 0.08);
+  --info-border: rgba(37, 99, 235, 0.2);
+
+  --family: #4338ca;
+  --family-soft: rgba(67, 56, 202, 0.09);
+
+  /* Compatibility aliases */
+  --accent: var(--brand);
+  --soft-blue: var(--brand-soft);
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(9, 9, 11, 0.03);
+  --shadow-sm: 0 1px 3px rgba(9, 9, 11, 0.04), 0 1px 2px rgba(9, 9, 11, 0.02);
+  --shadow-md: 0 12px 32px rgba(9, 9, 11, 0.08), 0 2px 6px rgba(9, 9, 11, 0.04);
+  --backdrop: rgba(9, 9, 11, 0.42);
+
+  /* Geometry & Layout */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --control-height: 40px;
+  --control-height-lg: 44px;
+  --sidebar-width: 244px;
+  --topbar-height: 58px;
+  --bottom-nav-height: 64px;
+}
+
+/* True Neutral Charcoal Dark Mode (Linear / Vercel / Resend inspired) */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --brand: #ff7338;
+  --brand-hover: #ff8652;
+  --brand-strong: #ff9a6e;
+  --brand-soft: rgba(255, 115, 56, 0.13);
+  --brand-ring: rgba(255, 115, 56, 0.28);
+
+  --action-bg: #f4f4f5;
+  --action-bg-hover: #ffffff;
+  --action-fg: #09090b;
+
+  --canvas: #09090b;
+  --surface: #111113;
+  --surface-raised: #161619;
+  --surface-subtle: #18181b;
+  --surface-hover: #222226;
+  --sidebar-bg: #0c0c0e;
+
+  --ink: #fafafa;
+  --ink-secondary: #d4d4d8;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-subtle: rgba(255, 255, 255, 0.055);
+
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.12);
+  --success-border: rgba(52, 211, 153, 0.24);
+
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --warning-border: rgba(251, 191, 36, 0.24);
+
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.24);
+
+  --info: #60a5fa;
+  --info-soft: rgba(96, 165, 250, 0.12);
+  --info-border: rgba(96, 165, 250, 0.24);
+
+  --family: #a5b4fc;
+  --family-soft: rgba(129, 140, 248, 0.14);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 18px 46px rgba(0, 0, 0, 0.55);
+  --backdrop: rgba(0, 0, 0, 0.65);
+}

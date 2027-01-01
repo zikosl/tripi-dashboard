@@ -253,7 +253,7 @@ export function TripParticipants({
   return (
     <div className="credit-workspace">
       <Link className="agency-back" href={`/${locale}/${role}/trips`}>
-        <IoArrowBackOutline />
+        <IoArrowBackOutline className="rtl-flip" />
         <span>{ar ? 'العودة إلى الرحلات' : 'Back to trips'}</span>
       </Link>
 
@@ -373,7 +373,7 @@ export function TripParticipants({
                   <div className="participant-main">
                     <div className="participant-title">
                       <strong>{name}</strong>
-                      <span className="pill-neutral">{item.bookingReference}</span>
+                      <span className="pill-neutral ltr-data">{item.bookingReference}</span>
                       <span className="pill-warning">
                         <IoTimeOutline size={13} />
                         {hrs !== null
@@ -461,7 +461,7 @@ export function TripParticipants({
                   <div className="participant-main">
                     <div className="participant-title">
                       <strong>{name}</strong>
-                      <span className="pill-neutral">{item.bookingReference}</span>
+                      <span className="pill-neutral ltr-data">{item.bookingReference}</span>
                       <span className="pill-neutral">
                         {item.source === 'MANUAL'
                           ? ar

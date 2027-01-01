@@ -351,16 +351,12 @@ export function CreditDashboard({
                   )}
                 </div>,
                 <strong
-                  className={
-                    Number(agency.creditBalance) <= 0 && !agency.creditExempt
-                      ? 'text-danger'
-                      : ''
-                  }
+                  className={`ltr-data${Number(agency.creditBalance) <= 0 && !agency.creditExempt ? ' text-danger' : ''}`}
                   key="bal"
                 >
                   {money(agency.creditBalance)}
                 </strong>,
-                money(agency.creditPerValidatedSeat),
+                <span className="ltr-data" key="fee">{money(agency.creditPerValidatedSeat)}</span>,
                 <span className="pill-neutral" key="mode">
                   {modeLabel(agency.creditMode)}
                 </span>,
@@ -461,13 +457,13 @@ export function CreditDashboard({
               {txLabel(tx.type)}
             </span>,
             <strong
-              className={Number(tx.amount) < 0 ? 'text-danger' : 'text-success'}
+              className={`ltr-data${Number(tx.amount) < 0 ? ' text-danger' : ' text-success'}`}
               key="amt"
             >
               {Number(tx.amount) > 0 ? '+' : ''}
               {money(tx.amount)}
             </strong>,
-            money(tx.balanceAfter),
+            <span className="ltr-data" key="after">{money(tx.balanceAfter)}</span>,
             tx.booking?.bookingReference
               ? `${tx.booking.bookingReference}${tx.note ? ` · ${tx.note}` : ''}`
               : (tx.note ?? '—'),

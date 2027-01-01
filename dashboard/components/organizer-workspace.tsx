@@ -70,7 +70,7 @@ export function OrganizerWorkspace({ organizerId, locale }: { organizerId: strin
   const { organizer } = data;
 
   return <div className="agency-workspace">
-    <a className="agency-back" href={`/${locale}/admin/organizers`}><IoArrowBackOutline />{ar ? 'العودة إلى المنظمين' : 'Back to organizers'}</a>
+    <a className="agency-back" href={`/${locale}/admin/organizers`}><IoArrowBackOutline className="rtl-flip" />{ar ? 'العودة إلى المنظمين' : 'Back to organizers'}</a>
     <header className="agency-hero card">
       <div className="agency-avatar">{organizer.name.slice(0, 2).toUpperCase()}</div>
       <div className="agency-identity"><div className="agency-title-line"><h1>{organizer.name}</h1>{organizer.isVerified && <span className="verified-badge"><IoCheckmarkCircle />{ar ? 'موثقة' : 'Verified'}</span>}</div><p>{organizer.email}{organizer.phone ? ` · ${organizer.phone}` : ''}</p><div className="agency-meta"><StatusBadge value={organizer.status} label={enumLabel(organizer.status, ar)} /><span>@{organizer.slug}</span><span>{money(organizer.creditBalance)} {ar ? 'رصيد' : 'credit'}</span></div></div>

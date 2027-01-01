@@ -698,6 +698,20 @@ export function DashboardSection({
                               {ar ? 'معاينة' : 'Preview'}
                             </button>
                           )}
+                          {section === 'trips' && (
+                            <button
+                              className="row-action"
+                              onClick={() =>
+                                window.location.assign(
+                                  `/${ar ? 'ar' : 'en'}/${role}/trips/${row.id}/participants`,
+                                )
+                              }
+                              type="button"
+                            >
+                              <IoEyeOutline aria-hidden="true" />
+                              {ar ? 'المشاركون' : 'Participants'}
+                            </button>
+                          )}
                           {section === 'bookings' && row.status === 'PENDING_APPROVAL' && <><AsyncButton className="row-action" onAction={()=>decideBooking(row,'ACCEPT')} pendingLabel="…"><IoPowerOutline aria-hidden="true" />{ar?'قبول':'Accept'}</AsyncButton><AsyncButton className="row-action danger-action" onAction={()=>decideBooking(row,'REJECT')} pendingLabel="…"><IoClose aria-hidden="true" />{ar?'رفض':'Decline'}</AsyncButton></>}
                           {section === 'organizers' && role === 'admin' && <AsyncButton className="row-action" onAction={()=>toggleVerification(row)} pendingLabel="…"><IoPowerOutline aria-hidden="true" />{row.item?.isVerified?(ar?'إلغاء التوثيق':'Unverify'):(ar?'توثيق':'Verify')}</AsyncButton>}
                           {section === 'organizers' && role === 'admin' && <button className="row-action secondary-action" type="button" onClick={()=>window.location.assign(`/${ar?'ar':'en'}/admin/organizers/${row.id}`)}><IoEyeOutline aria-hidden="true" />{ar?'فتح الملف':'Open'}</button>}

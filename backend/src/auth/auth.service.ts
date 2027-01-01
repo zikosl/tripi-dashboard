@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import type { Request } from 'express';
@@ -17,9 +17,11 @@ export class AuthService {
   }
   async login(input: { email: string; password: string }, request: Request) {
     const user = await this.db.user.findUnique({ where: { normalizedEmail: input.email.trim().toLowerCase() } });
-    if (!user) throw new NotFoundException('ACCOUNT_NOT_FOUND');
-    if (user.status !== 'ACTIVE' || !(await argon2.verify(user.passwordHash, input.password))) throw new UnauthorizedException('Invalid email or password.');
-    await this.db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }); return this.createSession(user, request);
+    if (!user || user.status !== 'ACTIVE' || !(await argon2.verify(user.passwordHash, input.password))) {
+      throw new UnauthorizedException('Invalid email or password.');
+    }
+    await this.db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    return this.createSession(user, request);
   }
   async refresh(raw: string, request: Request) {
     let claims: { sub: string; sid: string }; try { claims = await this.jwt.verifyAsync(raw, { secret: process.env.JWT_REFRESH_SECRET }); } catch { throw new UnauthorizedException(); }

@@ -23,13 +23,13 @@ const navigation = {
   admin: [
     ['trips', 'الرحلات', 'Trips', IoBookOutline],
     ['bookings', 'الحجوزات', 'Bookings', IoCalendarClearOutline],
-    ['organizers', 'إدارة المنظمين', 'Manage organizers', IoPeopleOutline],
-    ['finance', 'العمولات والتسويات', 'Finance & settlements', IoWalletOutline],
+    ['organizers', 'الوكالات', 'Agencies', IoPeopleOutline],
+    ['finance', 'رصيد الوكالات', 'Agency credits', IoWalletOutline],
   ],
   organizer: [
-    ['trips', 'الرحلات', 'Trips', IoBookOutline],
+    ['trips', 'رحلاتي', 'Trips', IoBookOutline],
     ['bookings', 'الحجوزات', 'Bookings', IoCalendarClearOutline],
-    ['finance', 'الحساب المالي', 'Financial account', IoWalletOutline],
+    ['finance', 'رصيدي', 'My credit', IoWalletOutline],
     ['settings', 'إعدادات الوكالة', 'Agency settings', IoSettingsOutline],
   ],
 } as const;

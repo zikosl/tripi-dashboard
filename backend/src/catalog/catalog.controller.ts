@@ -1,11 +1,15 @@
 import { Controller, Get, Headers, Param, Query } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { CreditService } from '../credit/credit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { algeriaWilayas } from './algeria-locations.js';
 
 @Controller('public')
 export class CatalogController {
-  constructor(private readonly db: PrismaService) {}
+  constructor(
+    private readonly db: PrismaService,
+    private readonly credit: CreditService,
+  ) {}
 
   @Get('locations')
   locations() {
@@ -26,7 +30,11 @@ export class CatalogController {
     @Query('dateTo') dateTo?: string,
     @Query('minDuration') minDuration?: string,
     @Query('maxDuration') maxDuration?: string,
-    @Query('sort') sort = 'departure',
+    @Query('familyOnly') familyOnly?: string,
+    @Query('verifiedOnly') verifiedOnly?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('travelers') travelers?: string,
+    @Query('sort') sort = 'recommended',
   ) {
     const locale: 'AR' | 'EN' = language.toLowerCase().startsWith('ar')
       ? 'AR'
@@ -35,13 +43,19 @@ export class CatalogController {
     const skip = (Math.max(Number(page) || 1, 1) - 1) * pageSize;
     const durationMin = positiveInteger(minDuration);
     const durationMax = positiveInteger(maxDuration);
+    const requiredSeats = positiveInteger(travelers) ?? 1;
     const startFrom = optionalDate(dateFrom);
     const startTo = optionalDate(dateTo, true);
     const normalized = search ? normalizeSearch(search) : undefined;
     const where: Prisma.TripWhereInput = {
       status: { in: ['PUBLISHED', 'FULL'] },
       visibility: 'PUBLIC',
-      organizer: { status: 'APPROVED' },
+      organizer: {
+        status: 'APPROVED',
+        ...(verifiedOnly === 'true' ? { isVerified: true } : {}),
+      },
+      ...(familyOnly === 'true' ? { isFamilyOnly: true } : {}),
+      ...(categoryId ? { categoryId } : {}),
       ...(departureWilaya ? { departureWilaya } : {}),
       ...(departureCity ? { departureCity } : {}),
       ...(destinationWilaya ? { destinationWilaya } : {}),
@@ -78,6 +92,7 @@ export class CatalogController {
               { departureCity: { contains: search, mode: 'insensitive' } },
               { departureWilaya: { contains: search, mode: 'insensitive' } },
               { destinationCity: { contains: search, mode: 'insensitive' } },
+              { destinationWilaya: { contains: search, mode: 'insensitive' } },
               {
                 destinationNameSnapshot: {
                   contains: search,
@@ -91,23 +106,66 @@ export class CatalogController {
     const include = {
       translations: { where: { locale } },
       images: { orderBy: { sortOrder: 'asc' as const }, take: 1 },
-      organizer: { select: { name: true, slug: true, isVerified: true } },
+      organizer: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          isVerified: true,
+          creditBalance: true,
+          creditPerValidatedSeat: true,
+          creditExempt: true,
+          allowNegativeCredit: true,
+        },
+      },
       passengerPrices: { where: { isEnabled: true } },
       destination: { include: { translations: { where: { locale } } } },
+      category: { include: { translations: { where: { locale } } } },
     };
-    const [items, total] = await this.db.$transaction([
+
+    const orderBy: Prisma.TripOrderByWithRelationInput[] =
+      sort === 'newest'
+        ? [{ createdAt: 'desc' }, { id: 'desc' }]
+        : sort === 'price_asc'
+          ? [{ pricePerPerson: 'asc' }, { startAt: 'asc' }]
+          : sort === 'price_desc'
+            ? [{ pricePerPerson: 'desc' }, { startAt: 'asc' }]
+            : sort === 'departure'
+              ? [{ startAt: 'asc' }, { id: 'asc' }]
+              : [
+                  { organizer: { isVerified: 'desc' } },
+                  { startAt: 'asc' },
+                  { id: 'asc' },
+                ];
+
+    const [rawItems, total] = await this.db.$transaction([
       this.db.trip.findMany({
         where,
         skip,
         take: pageSize,
-        orderBy:
-          sort === 'newest'
-            ? [{ createdAt: 'desc' }, { id: 'desc' }]
-            : [{ startAt: 'asc' }, { id: 'asc' }],
+        orderBy,
         include,
       }),
       this.db.trip.count({ where }),
     ]);
+
+    const items = rawItems
+      .filter((trip) => trip.totalSeats - trip.reservedSeats >= requiredSeats || requiredSeats <= 1)
+      .map((trip) => {
+        const credit = this.credit.evaluateCapacity(trip.organizer, requiredSeats);
+        const seatsLeft = Math.max(trip.totalSeats - trip.reservedSeats, 0);
+        return {
+          ...trip,
+          organizer: {
+            name: trip.organizer.name,
+            slug: trip.organizer.slug,
+            isVerified: trip.organizer.isVerified,
+          },
+          seatsLeft,
+          canBook: credit.canBook && seatsLeft >= requiredSeats && trip.status === 'PUBLISHED',
+        };
+      });
+
     return {
       items,
       localeUsed: locale,
@@ -115,20 +173,20 @@ export class CatalogController {
         page: Math.floor(skip / pageSize) + 1,
         pageSize,
         total,
-        hasNextPage: skip + items.length < total,
+        hasNextPage: skip + rawItems.length < total,
       },
     };
   }
 
   @Get('trips/:slug')
-  trip(
+  async trip(
     @Param('slug') slug: string,
     @Headers('accept-language') language = 'en',
   ) {
     const locale: 'AR' | 'EN' = language.toLowerCase().startsWith('ar')
       ? 'AR'
       : 'EN';
-    return this.db.trip.findFirstOrThrow({
+    const trip = await this.db.trip.findFirstOrThrow({
       where: {
         slug,
         status: { in: ['PUBLISHED', 'FULL'] },
@@ -137,18 +195,89 @@ export class CatalogController {
       include: {
         translations: { where: { locale } },
         images: { orderBy: { sortOrder: 'asc' } },
-        organizer: { select: { name: true, slug: true, logoUrl: true, isVerified: true } },
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            logoUrl: true,
+            isVerified: true,
+            reservationDecisionHours: true,
+            maxTravelersPerBooking: true,
+            creditBalance: true,
+            creditPerValidatedSeat: true,
+            creditExempt: true,
+            allowNegativeCredit: true,
+          },
+        },
         passengerPrices: { where: { isEnabled: true } },
         destination: { include: { translations: { where: { locale } } } },
         category: { include: { translations: { where: { locale } } } },
       },
     });
+    const credit = this.credit.evaluateCapacity(trip.organizer, 1);
+    const seatsLeft = Math.max(trip.totalSeats - trip.reservedSeats, 0);
+    return {
+      ...trip,
+      organizer: {
+        name: trip.organizer.name,
+        slug: trip.organizer.slug,
+        logoUrl: trip.organizer.logoUrl,
+        isVerified: trip.organizer.isVerified,
+        reservationDecisionHours: trip.organizer.reservationDecisionHours,
+        maxTravelersPerBooking: trip.organizer.maxTravelersPerBooking,
+      },
+      seatsLeft,
+      canBook: credit.canBook && seatsLeft > 0 && trip.status === 'PUBLISHED',
+    };
   }
 
   @Get('trip-by-id/:id')
-  tripById(@Param('id') id: string, @Headers('accept-language') language = 'en') {
+  async tripById(@Param('id') id: string, @Headers('accept-language') language = 'en') {
     const locale: 'AR' | 'EN' = language.toLowerCase().startsWith('ar') ? 'AR' : 'EN';
-    return this.db.trip.findFirstOrThrow({ where: { id, status: { in: ['PUBLISHED','FULL'] }, organizer: { status: 'APPROVED' } }, include: { translations: { where: { locale } }, images: { orderBy: { sortOrder: 'asc' } }, organizer: { select: { name: true, slug: true, logoUrl: true, isVerified: true, maxTravelersPerBooking: true } }, passengerPrices: { where: { isEnabled: true } }, destination: { include: { translations: { where: { locale } } } } } });
+    const trip = await this.db.trip.findFirstOrThrow({
+      where: {
+        id,
+        status: { in: ['PUBLISHED', 'FULL'] },
+        organizer: { status: 'APPROVED' },
+      },
+      include: {
+        translations: { where: { locale } },
+        images: { orderBy: { sortOrder: 'asc' } },
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            logoUrl: true,
+            isVerified: true,
+            reservationDecisionHours: true,
+            maxTravelersPerBooking: true,
+            creditBalance: true,
+            creditPerValidatedSeat: true,
+            creditExempt: true,
+            allowNegativeCredit: true,
+          },
+        },
+        passengerPrices: { where: { isEnabled: true } },
+        destination: { include: { translations: { where: { locale } } } },
+      },
+    });
+    const credit = this.credit.evaluateCapacity(trip.organizer, 1);
+    const seatsLeft = Math.max(trip.totalSeats - trip.reservedSeats, 0);
+    return {
+      ...trip,
+      organizer: {
+        name: trip.organizer.name,
+        slug: trip.organizer.slug,
+        logoUrl: trip.organizer.logoUrl,
+        isVerified: trip.organizer.isVerified,
+        reservationDecisionHours: trip.organizer.reservationDecisionHours,
+        maxTravelersPerBooking: trip.organizer.maxTravelersPerBooking,
+      },
+      seatsLeft,
+      canBook: credit.canBook && seatsLeft > 0 && trip.status === 'PUBLISHED',
+    };
   }
 
   @Get('destinations')

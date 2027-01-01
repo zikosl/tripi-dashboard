@@ -6,9 +6,10 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UploadedFile,
-  UseInterceptors,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Type } from 'class-transformer';
@@ -26,8 +27,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { CurrentUser, type AuthUser, JwtGuard } from '../common/auth.js';
+import { CreditService } from '../credit/credit.service.js';
 import { DashboardService } from './dashboard.service.js';
-import { FinanceService } from '../finance/finance.service.js';
 
 class CreateOrganizerDto {
   @IsString() @MinLength(2) name!: string;
@@ -38,6 +39,10 @@ class CreateOrganizerDto {
   @IsString() ownerLastName!: string;
   @IsEmail() ownerEmail!: string;
   @IsString() @MinLength(10) ownerPassword!: string;
+  @IsOptional() @IsNumber() creditBalance?: number;
+  @IsOptional() @IsNumber() @Min(0) creditPerValidatedSeat?: number;
+  @IsOptional() @IsBoolean() creditExempt?: boolean;
+  @IsOptional() @IsBoolean() allowNegativeCredit?: boolean;
 }
 class UpdateOrganizerDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
@@ -92,8 +97,11 @@ class CreateTripDto {
   @IsNumber() @Min(0) pricePerPerson!: number;
   @IsOptional() @IsNumber() @Min(0) childPrice?: number;
   @IsOptional() @IsNumber() @Min(0) infantPrice?: number;
-  @IsOptional() infantOccupiesSeat?: boolean;
+  @IsOptional() @IsBoolean() infantOccupiesSeat?: boolean;
   @IsNumber() @Min(1) totalSeats!: number;
+  @IsOptional() @IsBoolean() isFamilyOnly?: boolean;
+  @IsOptional() @IsArray() @IsString({ each: true }) includedItems?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) excludedItems?: string[];
   @IsOptional() @IsString() organizerId?: string;
 }
 class UpdateTripDto {
@@ -117,16 +125,22 @@ class UpdateTripDto {
   @IsOptional() @IsNumber() @Min(0) pricePerPerson?: number;
   @IsOptional() @IsNumber() @Min(0) childPrice?: number;
   @IsOptional() @IsNumber() @Min(0) infantPrice?: number;
-  @IsOptional() infantOccupiesSeat?: boolean;
+  @IsOptional() @IsBoolean() infantOccupiesSeat?: boolean;
   @IsOptional() @IsNumber() @Min(1) totalSeats?: number;
+  @IsOptional() @IsBoolean() isFamilyOnly?: boolean;
+  @IsOptional() @IsArray() @IsString({ each: true }) includedItems?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) excludedItems?: string[];
 }
 class ManagedTravelerDto {
   @IsOptional() @IsString() firstName?: string;
   @IsOptional() @IsString() lastName?: string;
+  @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsEnum(['ADULT', 'CHILD', 'INFANT']) passengerType?: 'ADULT' | 'CHILD' | 'INFANT';
 }
 class CreateManagedBookingDto {
-  @IsEmail() customerEmail!: string;
+  @IsOptional() @IsEmail() customerEmail?: string;
+  @IsOptional() @IsString() manualCustomerName?: string;
+  @IsOptional() @IsString() manualCustomerPhone?: string;
   @IsString() tripId!: string;
   @IsNumber() @Min(1) seatCount!: number;
   @IsArray()
@@ -134,7 +148,11 @@ class CreateManagedBookingDto {
   @Type(() => ManagedTravelerDto)
   travelers!: ManagedTravelerDto[];
   @IsEnum(['CASH', 'BANK_TRANSFER', 'PAYMENT_PROOF']) paymentMethod!:
-    'CASH' | 'BANK_TRANSFER' | 'PAYMENT_PROOF';
+    | 'CASH'
+    | 'BANK_TRANSFER'
+    | 'PAYMENT_PROOF';
+  @IsOptional() @IsBoolean() deductCredit?: boolean;
+  @IsOptional() @IsString() notes?: string;
 }
 class UpdateBookingDto {
   @IsOptional() @IsNumber() @Min(1) seatCount?: number;
@@ -164,6 +182,10 @@ class BookingDecisionDto {
   @IsEnum(['ACCEPT', 'REJECT']) decision!: 'ACCEPT' | 'REJECT';
   @IsOptional() @IsString() reason?: string;
 }
+class ExtendDeadlineDto {
+  @IsNumber() @Min(1) @Max(168) hours!: number;
+  @IsOptional() @IsString() reason?: string;
+}
 class ManagedTravelerInputDto extends ManagedTravelerDto {}
 class VerificationDto {
   @IsBoolean() verified!: boolean;
@@ -188,107 +210,146 @@ class ComplaintDto {
   @IsOptional() @IsString() organizerId?: string;
   @IsOptional() @IsString() bookingId?: string;
 }
-class CreateSettlementDto {
-  @IsString() organizerId!: string;
-  @IsEnum(['AGENCY_OWES_TRIPI', 'TRIPI_OWES_AGENCY']) direction!: 'AGENCY_OWES_TRIPI' | 'TRIPI_OWES_AGENCY';
-  @IsString() periodStart!: string;
-  @IsString() periodEnd!: string;
-  @IsOptional() @IsString() notes?: string;
+class CreditTopUpDto {
+  @IsNumber() amount!: number;
+  @IsOptional() @IsString() note?: string;
 }
-class SettlementPaymentDto {
-  @IsNumber() @Min(0.01) amount!: number;
-  @IsOptional() @IsString() transactionReference?: string;
-  @IsOptional() @IsString() notes?: string;
-  @IsOptional() @IsString() paidAt?: string;
+class CreditSettingsDto {
+  @IsOptional() @IsNumber() @Min(0) creditPerValidatedSeat?: number;
+  @IsOptional() @IsBoolean() creditExempt?: boolean;
+  @IsOptional() @IsBoolean() allowNegativeCredit?: boolean;
 }
 
 @Controller('dashboard')
 @UseGuards(JwtGuard)
 export class DashboardController {
-  constructor(private readonly dashboard: DashboardService, private readonly finance: FinanceService) {}
-  @Get('finance/summary') financeSummary(@CurrentUser() user: AuthUser) { return this.finance.summary(user); }
-  @Get('finance/entries') financeEntries(@CurrentUser() user: AuthUser) { return this.finance.entries(user); }
-  @Get('finance/settlements') financeSettlements(@CurrentUser() user: AuthUser) { return this.finance.settlements(user); }
-  @Post('finance/settlements') createSettlement(@CurrentUser() user: AuthUser, @Body() dto: CreateSettlementDto) { return this.finance.createSettlement(user, dto); }
-  @Patch('finance/settlements/:id/approve') approveSettlement(@CurrentUser() user: AuthUser, @Param('id') id: string) { return this.finance.approve(user, id); }
-  @Post('finance/settlements/:id/payments') settlementPayment(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SettlementPaymentDto) { return this.finance.recordPayment(user, id, dto); }
-  @Get('admin/organizers/:id/workspace') organizerWorkspace(
+  constructor(
+    private readonly dashboard: DashboardService,
+    private readonly credit: CreditService,
+  ) {}
+
+  @Get('credit/summary')
+  creditSummary(@CurrentUser() user: AuthUser) {
+    return this.credit.summary(user);
+  }
+  @Get('credit/transactions')
+  creditTransactions(
+    @CurrentUser() user: AuthUser,
+    @Query('organizerId') organizerId?: string,
+  ) {
+    return this.credit.transactions(user, organizerId);
+  }
+  @Post('admin/organizers/:id/credit/top-up')
+  creditTopUp(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: CreditTopUpDto,
+  ) {
+    return this.credit.topUp(user, id, dto);
+  }
+  @Patch('admin/organizers/:id/credit/settings')
+  creditSettings(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: CreditSettingsDto,
+  ) {
+    return this.credit.updateSettings(user, id, dto);
+  }
+
+  @Get('admin/organizers/:id/workspace')
+  organizerWorkspace(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
   ) {
     return this.dashboard.organizerWorkspace(user, id);
   }
-  @Get(':role/:section') section(
+  @Get('trips/:id/participants')
+  tripParticipants(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.dashboard.tripParticipants(user, id);
+  }
+  @Get(':role/:section')
+  section(
     @CurrentUser() user: AuthUser,
     @Param('role') role: string,
     @Param('section') section: string,
   ) {
     return this.dashboard.section(user, role, section);
   }
-  @Post('admin/organizers') createOrganizer(
+  @Post('admin/organizers')
+  createOrganizer(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateOrganizerDto,
   ) {
     return this.dashboard.createOrganizer(user, dto);
   }
-  @Patch('organizers/:id') updateOrganizer(
+  @Patch('organizers/:id')
+  updateOrganizer(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: UpdateOrganizerDto,
   ) {
     return this.dashboard.updateOrganizer(user, id, dto);
   }
-  @Patch('organizer/settings/location') updateAgencyLocation(
+  @Patch('organizer/settings/location')
+  updateAgencyLocation(
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateAgencyLocationDto,
   ) {
     return this.dashboard.updateAgencyLocation(user, dto);
   }
-  @Post('admin/categories') createCategory(
+  @Post('admin/categories')
+  createCategory(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateCatalogDto,
   ) {
     return this.dashboard.createCategory(user, dto);
   }
-  @Patch('categories/:id') updateCategory(
+  @Patch('categories/:id')
+  updateCategory(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: UpdateCatalogDto,
   ) {
     return this.dashboard.updateCategory(user, id, dto);
   }
-  @Post('admin/destinations') createDestination(
+  @Post('admin/destinations')
+  createDestination(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateCatalogDto,
   ) {
     return this.dashboard.createDestination(user, dto);
   }
-  @Patch('destinations/:id') updateDestination(
+  @Patch('destinations/:id')
+  updateDestination(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: UpdateCatalogDto,
   ) {
     return this.dashboard.updateDestination(user, id, dto);
   }
-  @Post('admin/complaints') createComplaint(
+  @Post('admin/complaints')
+  createComplaint(
     @CurrentUser() user: AuthUser,
     @Body() dto: ComplaintDto,
   ) {
     return this.dashboard.createComplaint(user, dto);
   }
-  @Post('organizer/trips') createTrip(
+  @Post('organizer/trips')
+  createTrip(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateTripDto,
   ) {
     return this.dashboard.createTrip(user, dto);
   }
-  @Post('admin/trips') createAdminTrip(
+  @Post('admin/trips')
+  createAdminTrip(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateTripDto,
   ) {
     return this.dashboard.createTrip(user, dto);
   }
-  @Patch('trips/:id') updateTrip(
+  @Patch('trips/:id')
+  updateTrip(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: UpdateTripDto,
@@ -296,56 +357,105 @@ export class DashboardController {
     return this.dashboard.updateTrip(user, id, dto);
   }
   @Post('trips/:id/images')
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 8 * 1024 * 1024 } }))
-  uploadTripImage(@CurrentUser() user: AuthUser, @Param('id') id: string, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+  @UseInterceptors(
+    FileInterceptor('image', { limits: { fileSize: 8 * 1024 * 1024 } }),
+  )
+  uploadTripImage(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @UploadedFile()
+    file?: {
+      originalname: string;
+      mimetype: string;
+      size: number;
+      buffer: Buffer;
+    },
+  ) {
     return this.dashboard.uploadTripImage(user, id, file);
   }
   @Delete('trips/:id/images/:imageId')
-  deleteTripImage(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('imageId') imageId: string) {
+  deleteTripImage(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('imageId') imageId: string,
+  ) {
     return this.dashboard.deleteTripImage(user, id, imageId);
   }
-  @Post(':role/bookings') createBooking(
+  @Post(':role/bookings')
+  createBooking(
     @CurrentUser() user: AuthUser,
     @Param('role') role: string,
     @Body() dto: CreateManagedBookingDto,
   ) {
     return this.dashboard.createManagedBooking(user, role, dto);
   }
-  @Patch('bookings/:id') updateBooking(
+  @Patch('bookings/:id')
+  updateBooking(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: UpdateBookingDto,
   ) {
     return this.dashboard.updateBooking(user, id, dto);
   }
-  @Delete('bookings/:id') deleteBooking(
-    @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
-  ) {
+  @Delete('bookings/:id')
+  deleteBooking(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.dashboard.deleteBooking(user, id);
   }
-  @Patch('bookings/:id/decision') decideBooking(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: BookingDecisionDto) {
+  @Patch('bookings/:id/decision')
+  decideBooking(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: BookingDecisionDto,
+  ) {
     return this.dashboard.decideBooking(user, id, dto);
   }
-  @Post('bookings/:id/travelers') addTraveler(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ManagedTravelerInputDto) {
+  @Patch('bookings/:id/extend')
+  extendBookingDeadline(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ExtendDeadlineDto,
+  ) {
+    return this.dashboard.extendBookingDeadline(user, id, dto);
+  }
+  @Post('bookings/:id/travelers')
+  addTraveler(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ManagedTravelerInputDto,
+  ) {
     return this.dashboard.addBookingTraveler(user, id, dto);
   }
-  @Patch('bookings/:id/travelers/:travelerId') editTraveler(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('travelerId') travelerId: string, @Body() dto: ManagedTravelerInputDto) {
+  @Patch('bookings/:id/travelers/:travelerId')
+  editTraveler(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('travelerId') travelerId: string,
+    @Body() dto: ManagedTravelerInputDto,
+  ) {
     return this.dashboard.updateBookingTraveler(user, id, travelerId, dto);
   }
-  @Delete('bookings/:id/travelers/:travelerId') removeTraveler(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('travelerId') travelerId: string) {
+  @Delete('bookings/:id/travelers/:travelerId')
+  removeTraveler(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('travelerId') travelerId: string,
+  ) {
     return this.dashboard.deleteBookingTraveler(user, id, travelerId);
   }
-  @Patch('admin/organizers/:id/verification') verifyOrganizer(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: VerificationDto) {
+  @Patch('admin/organizers/:id/verification')
+  verifyOrganizer(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: VerificationDto,
+  ) {
     return this.dashboard.verifyOrganizer(user, id, dto);
   }
-  @Post('organizer/team') createMember(
-    @CurrentUser() user: AuthUser,
-    @Body() dto: CreateMemberDto,
-  ) {
+  @Post('organizer/team')
+  createMember(@CurrentUser() user: AuthUser, @Body() dto: CreateMemberDto) {
     return this.dashboard.createMember(user, dto);
   }
-  @Patch(':resource/:id/status') updateStatus(
+  @Patch(':resource/:id/status')
+  updateStatus(
     @CurrentUser() user: AuthUser,
     @Param('resource') resource: string,
     @Param('id') id: string,
@@ -353,7 +463,8 @@ export class DashboardController {
   ) {
     return this.dashboard.updateStatus(user, resource, id, dto);
   }
-  @Patch('admin/organizers/:id/commission') commission(
+  @Patch('admin/organizers/:id/commission')
+  commission(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
     @Body() dto: CommissionDto,

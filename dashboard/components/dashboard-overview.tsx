@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   IoAirplaneOutline,
+  IoAlertCircleOutline,
   IoCalendarClearOutline,
   IoPeopleOutline,
   IoPulseOutline,
@@ -14,6 +15,15 @@ import { EmptyState, MetricCard } from './ui/dashboard-ui';
 
 type Data = {
   metrics: Record<string, number | string>;
+  credit?: {
+    creditBalance: string;
+    creditPerValidatedSeat: string;
+    creditExempt: boolean;
+    allowNegativeCredit: boolean;
+    creditMode: 'PREPAID' | 'FREE' | 'ALLOW_NEGATIVE';
+    canAcceptBookings: boolean;
+    lowCreditAlert: boolean;
+  };
   items: Array<Record<string, unknown>>;
 };
 type Envelope =
@@ -24,6 +34,8 @@ const metricIcons = {
   organizers: IoPeopleOutline,
   trips: IoAirplaneOutline,
   bookings: IoCalendarClearOutline,
+  pendingApprovals: IoTimeOutline,
+  creditBalance: IoWalletOutline,
   payments: IoWalletOutline,
   revenue: IoWalletOutline,
   occupancy: IoPulseOutline,
@@ -105,13 +117,38 @@ export function DashboardOverview({
       : {
           trips: ['الرحلات القادمة', 'Upcoming trips'],
           bookings: ['الحجوزات المؤكدة', 'Confirmed bookings'],
-          payments: ['دفعات للمراجعة', 'Payments to review'],
+          pendingApprovals: ['بانتظار التأكيد (48 ساعة)', 'Pending validation'],
+          creditBalance: ['رصيد الوكالة', 'Agency credit'],
           revenue: ['الإيرادات', 'Revenue'],
           occupancy: ['متوسط الإشغال', 'Average occupancy'],
         };
 
   return (
     <>
+      {role === 'organizer' && data.credit?.lowCreditAlert && (
+        <div
+          className={`credit-alert ${data.credit.canAcceptBookings ? 'warning' : 'danger'}`}
+          role="alert"
+        >
+          <IoAlertCircleOutline size={22} />
+          <div>
+            <strong>
+              {!data.credit.canAcceptBookings
+                ? ar
+                  ? 'رصيدك غير كافٍ — لا يمكن للعملاء حجز رحلاتك حاليًا'
+                  : 'Insufficient credit — clients cannot reserve your trips'
+                : ar
+                  ? 'تنبيه: رصيد الوكالة منخفض'
+                  : 'Low agency credit balance'}
+            </strong>
+            <p>
+              {ar
+                ? `الرصيد الحالي: ${data.credit.creditBalance} DZD. يرجى شحن الرصيد عبر إدارة تريبي.`
+                : `Current balance: ${data.credit.creditBalance} DZD. Please contact Tripi admin to add credit.`}
+            </p>
+          </div>
+        </div>
+      )}
       <section className="grid metrics-grid">
         {Object.entries(data.metrics).map(([key, value]) => {
           const Icon =

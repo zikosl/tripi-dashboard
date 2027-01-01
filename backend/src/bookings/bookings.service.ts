@@ -2,13 +2,14 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { BookingStatus, PassengerType, Prisma } from '@prisma/client';
 import { Cron } from '@nestjs/schedule';
 import { randomBytes } from 'node:crypto';
+import { CreditService } from '../credit/credit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type TravelerInput = { firstName?: string; lastName?: string; passengerType?: PassengerType };
 
 @Injectable()
 export class BookingsService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly credit: CreditService) {}
 
   async create(customerId: string, idempotencyKey: string | undefined, input: { tripId: string; paymentMethod: 'CASH'|'BANK_TRANSFER'|'PAYMENT_PROOF'; travelers: TravelerInput[] }) {
     if (!idempotencyKey || idempotencyKey.length > 100) throw new BadRequestException('A valid Idempotency-Key header is required.');
@@ -32,6 +33,10 @@ export class BookingsService {
       });
       const seatCount = priced.filter((traveler) => traveler.occupiesSeat).length;
       if (seatCount < 1) throw new BadRequestException('At least one traveler must occupy a seat.');
+      const creditCheck = this.credit.evaluateCapacity(trip.organizer, seatCount);
+      if (!creditCheck.canBook) {
+        throw new BadRequestException('This agency is temporarily unable to accept new reservations.');
+      }
       const changed = await tx.$executeRaw`UPDATE "Trip" SET "reservedSeats" = "reservedSeats" + ${seatCount}, "status" = CASE WHEN "reservedSeats" + ${seatCount} = "totalSeats" THEN 'FULL'::"TripStatus" ELSE "status" END WHERE "id" = ${input.tripId} AND "status" IN ('PUBLISHED','FULL') AND "reservedSeats" + ${seatCount} <= "totalSeats"`;
       if (changed !== 1) throw new ConflictException('There are not enough seats available.');
       const subtotal = priced.reduce((sum, traveler) => sum.add(traveler.unitPrice), new Prisma.Decimal(0));
@@ -91,7 +96,7 @@ export class BookingsService {
   @Cron('*/5 * * * *') async expire() { const expired = await this.db.booking.findMany({ where: { status: 'PENDING_APPROVAL', approvalDeadline: { lte: new Date() } }, select: { id: true } }); for (const item of expired) await this.expireOne(item.id); }
   @Cron('*/15 * * * *') async completeEndedTrips() {
     const now = new Date();
-    await this.db.booking.updateMany({ where: { status: { in: ['APPROVED','PENDING_PAYMENT','PAYMENT_REVIEW','CONFIRMED'] }, trip: { endAt: { lte: now } } }, data: { status: 'COMPLETED' } });
+    await this.db.booking.updateMany({ where: { status: 'CONFIRMED', trip: { endAt: { lte: now } } }, data: { status: 'COMPLETED' } });
     await this.db.trip.updateMany({ where: { status: { in: ['PUBLISHED','FULL','IN_PROGRESS'] }, endAt: { lte: now } }, data: { status: 'COMPLETED' } });
     await this.db.trip.updateMany({ where: { status: { in: ['PUBLISHED','FULL'] }, startAt: { lte: now }, endAt: { gt: now } }, data: { status: 'IN_PROGRESS' } });
   }

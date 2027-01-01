@@ -18,11 +18,15 @@ import { randomBytes } from 'node:crypto';
 import type { AuthUser } from '../common/auth.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../uploads/local-storage.service.js';
-import { FinanceService } from '../finance/finance.service.js';
+import { CreditService } from '../credit/credit.service.js';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly db: PrismaService, private readonly storage: LocalStorageService, private readonly finance: FinanceService) {}
+  constructor(
+    private readonly db: PrismaService,
+    private readonly storage: LocalStorageService,
+    private readonly credit: CreditService,
+  ) {}
 
   async section(user: AuthUser, role: string, section: string) {
     if (role === 'admin') {
@@ -47,6 +51,10 @@ export class DashboardService {
       ownerLastName: string;
       ownerEmail: string;
       ownerPassword: string;
+      creditBalance?: number;
+      creditPerValidatedSeat?: number;
+      creditExempt?: boolean;
+      allowNegativeCredit?: boolean;
     },
   ) {
     this.admin(user);
@@ -58,6 +66,10 @@ export class DashboardService {
           email: input.email,
           city: input.city,
           status: 'PENDING',
+          creditBalance: input.creditBalance ?? 0,
+          creditPerValidatedSeat: input.creditPerValidatedSeat ?? 500,
+          creditExempt: input.creditExempt ?? false,
+          allowNegativeCredit: input.allowNegativeCredit ?? false,
         },
       });
       const normalizedEmail = input.ownerEmail.trim().toLowerCase();
@@ -327,6 +339,9 @@ export class DashboardService {
       infantPrice?: number;
       infantOccupiesSeat?: boolean;
       totalSeats: number;
+      isFamilyOnly?: boolean;
+      includedItems?: string[];
+      excludedItems?: string[];
       organizerId?: string;
     },
   ) {
@@ -368,6 +383,7 @@ export class DashboardService {
           ],
         },
         totalSeats: input.totalSeats,
+        isFamilyOnly: input.isFamilyOnly ?? false,
         createdById: user.sub,
         translations: {
           create: [
@@ -375,12 +391,16 @@ export class DashboardService {
               locale: 'AR',
               title: input.titleAr,
               description: input.descriptionAr,
+              includedItems: input.includedItems ?? undefined,
+              excludedItems: input.excludedItems ?? undefined,
               normalizedTitle: normalize(input.titleAr),
             },
             {
               locale: 'EN',
               title: input.titleEn,
               description: input.descriptionEn,
+              includedItems: input.includedItems ?? undefined,
+              excludedItems: input.excludedItems ?? undefined,
               normalizedTitle: normalize(input.titleEn),
             },
           ],
@@ -444,6 +464,9 @@ export class DashboardService {
       infantPrice?: number;
       infantOccupiesSeat?: boolean;
       totalSeats?: number;
+      isFamilyOnly?: boolean;
+      includedItems?: string[];
+      excludedItems?: string[];
     },
   ) {
     const organizerId =
@@ -500,9 +523,12 @@ export class DashboardService {
           : undefined,
         pricePerPerson: input.pricePerPerson,
         totalSeats: input.totalSeats,
+        ...(input.isFamilyOnly !== undefined
+          ? { isFamilyOnly: input.isFamilyOnly }
+          : {}),
         translations: {
           update: [
-            ...(input.titleAr || input.descriptionAr
+            ...(input.titleAr || input.descriptionAr || input.includedItems !== undefined || input.excludedItems !== undefined
               ? [
                   {
                     where: {
@@ -511,6 +537,12 @@ export class DashboardService {
                     data: {
                       title: input.titleAr,
                       description: input.descriptionAr,
+                      ...(input.includedItems !== undefined
+                        ? { includedItems: input.includedItems }
+                        : {}),
+                      ...(input.excludedItems !== undefined
+                        ? { excludedItems: input.excludedItems }
+                        : {}),
                       normalizedTitle: input.titleAr
                         ? normalize(input.titleAr)
                         : undefined,
@@ -518,7 +550,7 @@ export class DashboardService {
                   },
                 ]
               : []),
-            ...(input.titleEn || input.descriptionEn
+            ...(input.titleEn || input.descriptionEn || input.includedItems !== undefined || input.excludedItems !== undefined
               ? [
                   {
                     where: {
@@ -527,6 +559,12 @@ export class DashboardService {
                     data: {
                       title: input.titleEn,
                       description: input.descriptionEn,
+                      ...(input.includedItems !== undefined
+                        ? { includedItems: input.includedItems }
+                        : {}),
+                      ...(input.excludedItems !== undefined
+                        ? { excludedItems: input.excludedItems }
+                        : {}),
                       normalizedTitle: input.titleEn
                         ? normalize(input.titleEn)
                         : undefined,
@@ -594,64 +632,94 @@ export class DashboardService {
     user: AuthUser,
     role: string,
     input: {
-      customerEmail: string;
+      customerEmail?: string;
+      manualCustomerName?: string;
+      manualCustomerPhone?: string;
       tripId: string;
       seatCount: number;
-      travelers: Array<{ firstName?: string; lastName?: string; passengerType?: 'ADULT'|'CHILD'|'INFANT' }>;
+      travelers: Array<{ firstName?: string; lastName?: string; passengerType?: 'ADULT'|'CHILD'|'INFANT'; phone?: string }>;
       paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'PAYMENT_PROOF';
+      deductCredit?: boolean;
+      notes?: string;
     },
   ) {
     if (role === 'admin') this.admin(user);
     else if (role !== 'organizer') throw new NotFoundException();
     const organizerId =
       user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
-    const customer = await this.db.user.findUnique({
-      where: { normalizedEmail: input.customerEmail.trim().toLowerCase() },
-    });
-    if (!customer || customer.role !== 'CUSTOMER')
+
+    let customerId: string | undefined;
+    if (input.customerEmail?.trim()) {
+      const customer = await this.db.user.findUnique({
+        where: { normalizedEmail: input.customerEmail.trim().toLowerCase() },
+      });
+      if (!customer || customer.role !== 'CUSTOMER') {
+        throw new BadRequestException(
+          'A customer account with this email is required, or leave email blank for a manual participant.',
+        );
+      }
+      customerId = customer.id;
+    } else if (!input.manualCustomerName?.trim()) {
       throw new BadRequestException(
-        'A customer account with this email is required.',
+        'Provide either a customer email or a manual participant name.',
       );
-    if (input.travelers.length !== input.seatCount)
-      throw new BadRequestException('Traveler count must match seat count.');
+    }
+
+    if (!input.travelers.length)
+      throw new BadRequestException('Add at least one traveler.');
+
     const booking = await this.db.$transaction(async (tx) => {
       const trip = await tx.trip.findFirst({
         where: { id: input.tripId, ...(organizerId ? { organizerId } : {}) },
         include: { passengerPrices: { where: { isEnabled: true } } },
       });
       if (!trip) throw new NotFoundException('Trip not found.');
-      const changed = await tx.trip.updateMany({
-        where: {
-          id: trip.id,
-          reservedSeats: { lte: trip.totalSeats - input.seatCount },
-        },
-        data: { reservedSeats: { increment: input.seatCount } },
-      });
-      if (changed.count !== 1)
-        throw new BadRequestException('Not enough seats are available.');
-      const travelers = input.travelers.map((traveler) => {
+      const travelers = input.travelers.map((traveler, index) => {
         const passengerType = traveler.passengerType ?? 'ADULT';
         const rule = this.travelerRule(trip, passengerType);
-        return { firstName: traveler.firstName?.trim() || null, lastName: traveler.lastName?.trim() || null, passengerType, unitPrice: rule.price, occupiesSeat: rule.occupiesSeat };
+        const fallbackName = input.manualCustomerName?.trim()?.split(/\s+/) ?? [];
+        return {
+          firstName: traveler.firstName?.trim() || (index === 0 ? fallbackName[0] || null : null),
+          lastName: traveler.lastName?.trim() || (index === 0 ? fallbackName.slice(1).join(' ') || null : null),
+          phone: traveler.phone?.trim() || (index === 0 ? input.manualCustomerPhone?.trim() || null : null),
+          passengerType,
+          unitPrice: rule.price,
+          occupiesSeat: rule.occupiesSeat,
+        };
       });
+      const actualSeats = travelers.filter((t) => t.occupiesSeat).length || input.seatCount;
+      const changed = await tx.$executeRaw`
+        UPDATE "Trip"
+        SET "reservedSeats" = "reservedSeats" + ${actualSeats},
+            "status" = CASE WHEN "reservedSeats" + ${actualSeats} = "totalSeats" THEN 'FULL'::"TripStatus" ELSE "status" END
+        WHERE "id" = ${trip.id} AND "reservedSeats" + ${actualSeats} <= "totalSeats"
+      `;
+      if (changed !== 1)
+        throw new BadRequestException('Not enough seats are available.');
       const subtotal = travelers.reduce((sum, traveler) => sum.add(traveler.unitPrice), new Prisma.Decimal(0));
-      return tx.booking.create({
+      const now = new Date();
+      const created = await tx.booking.create({
         data: {
           bookingReference: `TRP-${new Date().getUTCFullYear()}-${randomBytes(4).toString('hex').slice(0, 6).toUpperCase()}`,
-          customerId: customer.id,
+          source: 'MANUAL',
+          customerId: customerId ?? null,
+          manualCustomerName: input.manualCustomerName?.trim() || null,
+          manualCustomerPhone: input.manualCustomerPhone?.trim() || null,
           tripId: trip.id,
           organizerId: trip.organizerId,
-          seatCount: input.seatCount,
+          seatCount: actualSeats,
           unitPrice: trip.pricePerPerson,
           subtotal,
           serviceFee: 0,
           discountAmount: 0,
           totalAmount: subtotal,
           currency: trip.currency,
-          status: 'APPROVED',
-          paymentStatus: 'UNPAID',
-          approvedAt: new Date(),
-          idempotencyKey: `dashboard-${randomBytes(12).toString('hex')}`,
+          status: 'CONFIRMED',
+          paymentStatus: 'PAID',
+          approvedAt: now,
+          confirmedAt: now,
+          organizerNotes: input.notes?.trim() || null,
+          idempotencyKey: `manual-${randomBytes(12).toString('hex')}`,
           travelers: {
             create: travelers.map((traveler, index) => ({
               ...traveler,
@@ -663,17 +731,41 @@ export class DashboardService {
               amount: subtotal,
               currency: trip.currency,
               method: input.paymentMethod,
-              status: 'UNPAID',
+              status: 'PAID',
+              verifiedAt: now,
+              verifiedById: user.sub,
             },
           },
           history: {
-            create: { newStatus: 'APPROVED', actorUserId: user.sub },
+            create: {
+              newStatus: 'CONFIRMED',
+              actorUserId: user.sub,
+              reason: 'Manual participant added by agency',
+            },
           },
         },
         include: { travelers: true, payments: true },
       });
+
+      if (input.deductCredit !== false) {
+        const fee = await this.credit.deductForValidation(
+          tx,
+          trip.organizerId,
+          created.id,
+          actualSeats,
+          user.sub,
+          `Manual participant (${created.bookingReference})`,
+        );
+        if (fee.gt(0)) {
+          await tx.booking.update({
+            where: { id: created.id },
+            data: { creditDeducted: fee },
+          });
+        }
+      }
+      return created;
     });
-    await this.audit(user, 'CREATE', 'Booking', booking.id);
+    await this.audit(user, 'CREATE_MANUAL', 'Booking', booking.id);
     return booking;
   }
 
@@ -683,21 +775,21 @@ export class DashboardService {
     const result = await this.db.$transaction(async (tx) => {
       const booking = await tx.booking.findFirst({
         where: { id, ...(organizerId ? { organizerId } : {}) },
-        include: { financialEntry: true },
       });
       if (!booking) throw new NotFoundException('Booking not found.');
-      if (booking.financialEntry)
-        throw new BadRequestException(
-          'A booking with a financial ledger entry cannot be deleted. Cancel or reverse it instead.',
-        );
+      if (new Prisma.Decimal(booking.creditDeducted).gt(0)) {
+        await this.credit.reverseForBooking(tx, booking, user.sub, 'Booking deleted — credit refunded');
+      }
       if (
         !booking.status.startsWith('CANCELLED') &&
         !['EXPIRED', 'REJECTED'].includes(booking.status)
       ) {
-        await tx.trip.update({
-          where: { id: booking.tripId },
-          data: { reservedSeats: { decrement: booking.seatCount } },
-        });
+        await tx.$executeRaw`
+          UPDATE "Trip"
+          SET "reservedSeats" = GREATEST("reservedSeats" - ${booking.seatCount}, 0),
+              "status" = CASE WHEN "status" = 'FULL' THEN 'PUBLISHED'::"TripStatus" ELSE "status" END
+          WHERE "id" = ${booking.tripId}
+        `;
       }
       await tx.booking.delete({ where: { id } });
       await tx.auditLog.create({
@@ -716,19 +808,146 @@ export class DashboardService {
 
   async decideBooking(user: AuthUser, id: string, input: { decision: 'ACCEPT' | 'REJECT'; reason?: string }) {
     const organizerId = user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
-    const result = await this.db.$transaction(async (tx) => {
+    return this.db.$transaction(async (tx) => {
       const booking = await tx.booking.findFirst({ where: { id, ...(organizerId ? { organizerId } : {}) } });
       if (!booking) throw new NotFoundException('Booking not found.');
       if (booking.status !== 'PENDING_APPROVAL') throw new BadRequestException('Only pending reservations can be decided.');
       if (input.decision === 'REJECT' && !input.reason?.trim()) throw new BadRequestException('A rejection reason is required.');
-      const status = input.decision === 'ACCEPT' ? 'APPROVED' as const : 'REJECTED' as const;
-      if (status === 'REJECTED') {
+
+      const now = new Date();
+      let creditDeducted = new Prisma.Decimal(0);
+      if (input.decision === 'ACCEPT') {
+        creditDeducted = await this.credit.deductForValidation(
+          tx,
+          booking.organizerId,
+          booking.id,
+          booking.seatCount,
+          user.sub,
+          `Validated booking ${booking.bookingReference}`,
+        );
+      } else {
         await tx.$executeRaw`UPDATE "Trip" SET "reservedSeats" = GREATEST("reservedSeats" - ${booking.seatCount}, 0), "status" = CASE WHEN "status" = 'FULL' THEN 'PUBLISHED'::"TripStatus" ELSE "status" END WHERE "id" = ${booking.tripId}`;
       }
-      const updated = await tx.booking.update({ where: { id }, data: { status, approvedAt: status === 'APPROVED' ? new Date() : undefined, rejectedAt: status === 'REJECTED' ? new Date() : undefined, rejectionReason: status === 'REJECTED' ? input.reason?.trim() : undefined, approvalDeadline: null, history: { create: { previousStatus: booking.status, newStatus: status, actorUserId: user.sub, reason: input.reason?.trim() } } }, include: { travelers: true, payments: true, trip: { include: { translations: true } } } });
-      await tx.auditLog.create({ data: { actorUserId: user.sub, action: input.decision, resourceType: 'Booking', resourceId: id } });
+
+      const status = input.decision === 'ACCEPT' ? ('CONFIRMED' as const) : ('REJECTED' as const);
+      const updated = await tx.booking.update({
+        where: { id },
+        data: {
+          status,
+          creditDeducted: input.decision === 'ACCEPT' ? creditDeducted : undefined,
+          approvedAt: input.decision === 'ACCEPT' ? now : undefined,
+          confirmedAt: input.decision === 'ACCEPT' ? now : undefined,
+          rejectedAt: input.decision === 'REJECT' ? now : undefined,
+          rejectionReason: input.decision === 'REJECT' ? input.reason?.trim() : undefined,
+          approvalDeadline: null,
+          history: {
+            create: {
+              previousStatus: booking.status,
+              newStatus: status,
+              actorUserId: user.sub,
+              reason: input.reason?.trim(),
+            },
+          },
+        },
+        include: { travelers: true, payments: true, trip: { include: { translations: true } } },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.sub,
+          action: input.decision,
+          resourceType: 'Booking',
+          resourceId: id,
+          metadata: { creditDeducted: creditDeducted.toString() },
+        },
+      });
       return updated;
     });
+  }
+
+  async extendBookingDeadline(
+    user: AuthUser,
+    id: string,
+    input: { hours: number; reason?: string },
+  ) {
+    const organizerId =
+      user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    const booking = await this.db.booking.findFirst({
+      where: { id, ...(organizerId ? { organizerId } : {}) },
+    });
+    if (!booking) throw new NotFoundException('Booking not found.');
+    if (booking.status !== 'PENDING_APPROVAL') {
+      throw new BadRequestException(
+        'Only pending reservations can have their validation deadline extended.',
+      );
+    }
+    const base =
+      booking.approvalDeadline && booking.approvalDeadline > new Date()
+        ? booking.approvalDeadline
+        : new Date();
+    const nextDeadline = new Date(base.getTime() + input.hours * 3_600_000);
+    const updated = await this.db.booking.update({
+      where: { id },
+      data: {
+        approvalDeadline: nextDeadline,
+        history: {
+          create: {
+            previousStatus: booking.status,
+            newStatus: booking.status,
+            actorUserId: user.sub,
+            reason:
+              input.reason?.trim() ||
+              `Validation deadline extended by +${input.hours}h`,
+          },
+        },
+      },
+      include: { travelers: true, payments: true },
+    });
+    await this.audit(user, 'EXTEND_DEADLINE', 'Booking', id, {
+      hours: input.hours,
+      nextDeadline: nextDeadline.toISOString(),
+    });
+    return updated;
+  }
+
+  async tripParticipants(user: AuthUser, tripId: string) {
+    const organizerId =
+      user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    const trip = await this.db.trip.findFirst({
+      where: { id: tripId, ...(organizerId ? { organizerId } : {}) },
+      include: {
+        translations: true,
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            isVerified: true,
+            creditBalance: true,
+            creditPerValidatedSeat: true,
+            creditExempt: true,
+            allowNegativeCredit: true,
+          },
+        },
+        passengerPrices: { where: { isEnabled: true } },
+      },
+    });
+    if (!trip) throw new NotFoundException('Trip not found.');
+    const bookings = await this.db.booking.findMany({
+      where: { tripId },
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        customer: {
+          select: { id: true, firstName: true, lastName: true, email: true, phone: true },
+        },
+        travelers: true,
+        payments: true,
+        history: { orderBy: { createdAt: 'desc' }, take: 5 },
+      },
+    });
+    return {
+      trip,
+      creditStatus: this.credit.evaluateCapacity(trip.organizer, 1),
+      participants: bookings,
+    };
   }
 
   async addBookingTraveler(user: AuthUser, bookingId: string, input: { firstName?: string; lastName?: string; passengerType?: 'ADULT'|'CHILD'|'INFANT' }) {
@@ -869,7 +1088,6 @@ export class DashboardService {
         });
       return item;
     });
-    if (input.status && ['CONFIRMED', 'COMPLETED', 'CANCELLED_BY_ORGANIZER'].includes(input.status)) await this.finance.syncBooking(id);
     return result;
   }
 
@@ -1010,12 +1228,17 @@ export class DashboardService {
             verifiedById: user.sub,
           },
         });
-      if (cancelled)
+      if (cancelled) {
         await this.db.trip.update({
           where: { id: existing.tripId },
           data: { reservedSeats: { decrement: existing.seatCount } },
         });
-      await this.finance.syncBooking(id);
+        if (new Prisma.Decimal(existing.creditDeducted).gt(0)) {
+          await this.db.$transaction((tx) =>
+            this.credit.reverseForBooking(tx, existing, user.sub, input.reason),
+          );
+        }
+      }
       await this.audit(user, 'STATUS_CHANGE', 'Booking', id, input);
       return item;
     }
@@ -1047,7 +1270,6 @@ export class DashboardService {
           confirmedAt: input.status === 'PAID' ? new Date() : undefined,
         },
       });
-      await this.finance.syncBooking(existing.bookingId);
       await this.audit(user, 'STATUS_CHANGE', 'Payment', id, input);
       return item;
     }
@@ -1230,19 +1452,28 @@ export class DashboardService {
   private async organizerSection(organizerId: string, section: string) {
     switch (section) {
       case 'overview': {
-        const [trips, bookings, payments, revenue, capacity] =
+        const [organizer, trips, bookings, pendingApprovals, revenue, capacity] =
           await Promise.all([
+            this.db.organizer.findUniqueOrThrow({
+              where: { id: organizerId },
+              select: {
+                id: true,
+                name: true,
+                isVerified: true,
+                creditBalance: true,
+                creditPerValidatedSeat: true,
+                creditExempt: true,
+                allowNegativeCredit: true,
+              },
+            }),
             this.db.trip.count({
               where: { organizerId, status: { in: ['PUBLISHED', 'FULL'] } },
             }),
             this.db.booking.count({
               where: { organizerId, status: 'CONFIRMED' },
             }),
-            this.db.payment.count({
-              where: {
-                booking: { organizerId },
-                status: 'PENDING_VERIFICATION',
-              },
+            this.db.booking.count({
+              where: { organizerId, status: 'PENDING_APPROVAL' },
             }),
             this.db.payment.aggregate({
               where: { booking: { organizerId }, status: 'PAID' },
@@ -1259,16 +1490,24 @@ export class DashboardService {
                 100,
             )
           : 0;
+        const creditStatus = this.credit.evaluateCapacity(organizer, 1);
         return {
           metrics: {
             trips,
             bookings,
-            payments,
+            pendingApprovals,
+            creditBalance: `${organizer.creditBalance} DZD`,
             revenue: `${revenue._sum.amount ?? 0} DZD`,
             occupancy: `${occupancy}%`,
           },
+          credit: {
+            ...organizer,
+            creditMode: creditStatus.mode,
+            canAcceptBookings: creditStatus.canBook,
+            lowCreditAlert: creditStatus.lowCreditAlert,
+          },
           items: await this.bookings(organizerId).then((items) =>
-            items.slice(0, 5),
+            items.slice(0, 8),
           ),
         };
       }
@@ -1320,25 +1559,38 @@ export class DashboardService {
         };
       case 'analytics':
         return this.analytics(organizerId);
-      case 'settings':
+      case 'settings': {
+        const org = await this.db.organizer.findUniqueOrThrow({
+          where: { id: organizerId },
+          select: {
+            id: true,
+            name: true,
+            isVerified: true,
+            creditBalance: true,
+            creditPerValidatedSeat: true,
+            creditExempt: true,
+            allowNegativeCredit: true,
+            agencyWilaya: true,
+            agencyCity: true,
+            agencyAddress: true,
+            agencyLatitude: true,
+            agencyLongitude: true,
+            reservationDecisionHours: true,
+            maxTravelersPerBooking: true,
+          },
+        });
+        const creditStatus = this.credit.evaluateCapacity(org, 1);
         return {
           items: [
-            await this.db.organizer.findUniqueOrThrow({
-              where: { id: organizerId },
-              select: {
-                id: true,
-                name: true,
-                agencyWilaya: true,
-                agencyCity: true,
-                agencyAddress: true,
-                agencyLatitude: true,
-                agencyLongitude: true,
-                reservationDecisionHours: true,
-                maxTravelersPerBooking: true,
-              },
-            }),
+            {
+              ...org,
+              creditMode: creditStatus.mode,
+              canAcceptBookings: creditStatus.canBook,
+              lowCreditAlert: creditStatus.lowCreditAlert,
+            },
           ],
         };
+      }
       default:
         throw new NotFoundException('Dashboard section not found.');
     }
@@ -1371,7 +1623,7 @@ export class DashboardService {
     });
     if (!organizer) throw new NotFoundException('Organizer not found.');
 
-    const [trips, bookings, agencyReviews, tripReviews, complaints, entries, settlements] =
+    const [trips, bookings, agencyReviews, tripReviews, complaints, creditTransactions] =
       await Promise.all([
         this.db.trip.findMany({
           where: { organizerId, deletedAt: null },
@@ -1418,17 +1670,11 @@ export class DashboardService {
           orderBy: { updatedAt: 'desc' },
           take: 100,
         }),
-        this.db.financialEntry.findMany({
+        this.db.agencyCreditTransaction.findMany({
           where: { organizerId },
           orderBy: { createdAt: 'desc' },
           take: 250,
           include: { booking: { select: { bookingReference: true } } },
-        }),
-        this.db.settlement.findMany({
-          where: { organizerId },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          include: { payments: { orderBy: { paidAt: 'desc' } }, lines: true },
         }),
       ]);
 
@@ -1438,19 +1684,13 @@ export class DashboardService {
       orderBy: { createdAt: 'desc' },
       take: 150,
     });
-    const activeEntries = entries.filter((entry) => entry.status !== 'REVERSED');
-    const sum = (values: Array<{ toString(): string }>) =>
-      values.reduce<number>((total, value) => total + Number(value.toString()), 0);
-    const outstanding = (direction: 'AGENCY_OWES_TRIPI' | 'TRIPI_OWES_AGENCY') =>
-      activeEntries
-        .filter((entry) => entry.direction === direction && ['ELIGIBLE', 'PARTIALLY_SETTLED'].includes(entry.status))
-        .reduce((total, entry) => total + Number(entry.amountDue) - Number(entry.settledAmount), 0);
     const paidRevenue = bookings
       .filter((booking) => booking.paymentStatus === 'PAID')
       .reduce((total, booking) => total + Number(booking.totalAmount), 0);
     const occupied = trips.reduce((total, trip) => total + trip.reservedSeats, 0);
     const capacity = trips.reduce((total, trip) => total + trip.totalSeats, 0);
     const allRatings = [...agencyReviews, ...tripReviews].map((review) => review.rating);
+    const creditStatus = this.credit.evaluateCapacity(organizer, 1);
 
     return {
       organizer,
@@ -1464,23 +1704,20 @@ export class DashboardService {
           : 0,
         reviewCount: allRatings.length,
       },
-      finance: {
-        grossBookings: sum(activeEntries.map((entry) => entry.grossBookingAmount)),
-        tripiCommission: sum(activeEntries.map((entry) => entry.commissionAmount)),
-        agencyBenefits: sum(activeEntries.map((entry) => entry.agencyBenefitAmount)),
-        agencyOwesTripi: outstanding('AGENCY_OWES_TRIPI'),
-        tripiOwesAgency: outstanding('TRIPI_OWES_AGENCY'),
-        unresolvedAmount: activeEntries
-          .filter((entry) => ['PENDING', 'DISPUTED'].includes(entry.status))
-          .reduce((total, entry) => total + Number(entry.amountDue) - Number(entry.settledAmount), 0),
-        settledAmount: sum(activeEntries.map((entry) => entry.settledAmount)),
+      credit: {
+        creditBalance: organizer.creditBalance,
+        creditPerValidatedSeat: organizer.creditPerValidatedSeat,
+        creditExempt: organizer.creditExempt,
+        allowNegativeCredit: organizer.allowNegativeCredit,
+        creditMode: creditStatus.mode,
+        canAcceptBookings: creditStatus.canBook,
+        lowCreditAlert: creditStatus.lowCreditAlert,
       },
       trips,
       bookings,
       reviews: { agency: agencyReviews, trips: tripReviews },
       complaints,
-      entries,
-      settlements,
+      creditTransactions,
       activity,
     };
   }

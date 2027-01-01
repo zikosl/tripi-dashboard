@@ -6,7 +6,9 @@ describe('DashboardService authorization', () => {
     organizerMember: { findFirst: jest.fn() },
     organizer: { findMany: jest.fn() },
   };
-  const service = new DashboardService(db as never);
+  const storage = {};
+  const credit = { evaluateCapacity: jest.fn() };
+  const service = new DashboardService(db as never, storage as never, credit as never);
 
   beforeEach(() => jest.clearAllMocks());
 

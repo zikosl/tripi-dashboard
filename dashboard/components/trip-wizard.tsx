@@ -117,6 +117,17 @@ export function TripWizard({
     const selectedImages = data.getAll('tripImages').filter((value): value is File => value instanceof File && value.size > 0);
     data.delete('tripImages');
     const body: Record<string, unknown> = Object.fromEntries(data);
+    body.isFamilyOnly = data.get('isFamilyOnly') === 'on';
+    const includedRaw = String(body.includedItemsText ?? '').trim();
+    const excludedRaw = String(body.excludedItemsText ?? '').trim();
+    delete body.includedItemsText;
+    delete body.excludedItemsText;
+    if (includedRaw) {
+      body.includedItems = includedRaw.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    if (excludedRaw) {
+      body.excludedItems = excludedRaw.split(',').map((s) => s.trim()).filter(Boolean);
+    }
     for (const name of ['durationDays', 'durationNights', 'pricePerPerson', 'childPrice', 'infantPrice', 'totalSeats', 'departureLatitude', 'departureLongitude']) {
       if (body[name] === '') delete body[name];
       else if (name in body) body[name] = Number(body[name]);
@@ -161,6 +172,8 @@ export function TripWizard({
               <TextField label={ar ? 'العنوان بالإنجليزية' : 'English title'} name="titleEn" defaultValue={value(trip, 'titleEn')} />
               <TextAreaField fullWidth label={ar ? 'الوصف بالعربية' : 'Arabic description'} defaultValue={value(trip, 'descriptionAr')} dir="rtl" name="descriptionAr" placeholder={ar ? 'ما الذي يميز هذه الرحلة؟' : 'What makes this trip special?'} required rows={4} />
               <TextAreaField fullWidth label={ar ? 'الوصف بالإنجليزية' : 'English description'} defaultValue={value(trip, 'descriptionEn')} dir="ltr" name="descriptionEn" placeholder="What can travelers expect?" required rows={4} />
+              <TextField label={ar ? 'ماذا تشمل الرحلة (مفصولة بفاصلة)' : 'Included items (comma-separated)'} name="includedItemsText" required={false} placeholder={ar ? 'نقل، فندق، فطور، مرشد سياحي' : 'Transport, Hotel, Breakfast, Local guide'} defaultValue={listValue(trip, 'includedItems')} />
+              <TextField label={ar ? 'غير مشمول (اختياري، مفصول بفاصلة)' : 'Not included (optional, comma-separated)'} name="excludedItemsText" required={false} placeholder={ar ? 'غداء، مصاريف شخصية' : 'Lunch, Personal expenses'} defaultValue={listValue(trip, 'excludedItems')} />
               {!editing && <TextField label={ar ? 'الرابط المختصر' : 'URL slug'} name="slug" dir="ltr" pattern="[a-z0-9-]+" placeholder="djanet-desert-weekend" />}
               {!editing && role === 'admin' && <SelectField hint={ar ? 'اختر تريبي لتنظيم الفعالية مباشرة، أو أسندها إلى وكالة.' : 'Let Tripi organize the event directly, or assign it to an agency.'} label={ar ? 'الجهة المنظمة' : 'Event organizer'} name="organizerId"><option value="">{ar ? 'Tripi · تنظيم مباشر من المنصة' : 'Tripi · Platform organized'}</option>{organizers.filter((item) => item.name !== 'Tripi').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>}
             </div>
@@ -191,6 +204,13 @@ export function TripWizard({
               <TextField label={ar ? 'سعر البالغ' : 'Adult price'} name="pricePerPerson" type="number" min="0" defaultValue={String(trip?.pricePerPerson ?? '')} />
               <TextField label={ar ? 'سعر الطفل (اختياري)' : 'Child price (optional)'} name="childPrice" type="number" min="0" required={false} defaultValue={passengerPrice(trip, 'CHILD')} />
               <TextField label={ar ? 'سعر الرضيع (اختياري)' : 'Infant price (optional)'} name="infantPrice" type="number" min="0" required={false} defaultValue={passengerPrice(trip, 'INFANT')} />
+              <label className="toggle-row" style={{ gridColumn: '1 / -1' }}>
+                <input type="checkbox" name="isFamilyOnly" defaultChecked={Boolean(trip?.isFamilyOnly)} />
+                <div>
+                  <strong>{ar ? 'رحلة عائلية فقط (Family Only)' : 'Family-only trip'}</strong>
+                  <small>{ar ? 'تظهر بشارة "عائلية" ويمكن للعملاء تصفيتها في التطبيق.' : 'Displays a Family-Only badge and appears in the client Family filter.'}</small>
+                </div>
+              </label>
             </div>
           </fieldset>
 
@@ -236,6 +256,11 @@ function value(trip: Item | undefined, field: string) {
   const locale = field.endsWith('Ar') ? 'AR' : 'EN';
   const translation = translations.find((item) => item.locale === locale);
   return String(translation?.[field.startsWith('title') ? 'title' : 'description'] ?? '');
+}
+function listValue(trip: Item | undefined, field: 'includedItems' | 'excludedItems') {
+  const translations = (trip?.translations as Item[] | undefined) ?? [];
+  const raw = translations[0]?.[field];
+  return Array.isArray(raw) ? raw.map(String).join(', ') : '';
 }
 function numberValue(value: unknown) { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : undefined; }
 function dateValue(value: unknown) { return value ? new Date(String(value)).toISOString().slice(0, 10) : ''; }

@@ -357,7 +357,7 @@ export function DashboardShell({
               href={switchLocalePath(pathname, nextLocale)}
               aria-label={ar ? 'Switch to English' : 'التبديل إلى العربية'}
             >
-              <Globe size={14} aria-hidden="true" />
+              <Globe size={16} aria-hidden="true" />
               <span className="hide-xs">{ar ? 'EN' : 'العربية'}</span>
             </Link>
 
@@ -375,7 +375,7 @@ export function DashboardShell({
                     : 'Switch to dark mode'
               }
             >
-              {dark ? <Sun size={16} /> : <Moon size={16} />}
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
             <button
@@ -385,7 +385,7 @@ export function DashboardShell({
               aria-label={ar ? 'تسجيل الخروج' : 'Sign out'}
               title={ar ? 'تسجيل الخروج' : 'Sign out'}
             >
-              <LogOut size={15} />
+              <LogOut size={17} />
             </button>
           </div>
         </header>

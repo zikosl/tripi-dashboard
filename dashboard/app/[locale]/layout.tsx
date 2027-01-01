@@ -39,8 +39,8 @@ export const viewport: Viewport = {
   ],
 };
 
-// Runs before React hydration so dark/light mode never flashes on reload.
-const themeInitScript = `
+// Runs before React hydration so dark/light mode never flashes AND we never miss beforeinstallprompt.
+const bootScript = `
 (function() {
   try {
     var saved = localStorage.getItem('tripi.dashboardTheme');
@@ -49,6 +49,16 @@ const themeInitScript = `
       : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = theme;
   } catch (e) {}
+  window.__tripiInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', function(e) {
+    e.preventDefault();
+    window.__tripiInstallPrompt = e;
+    window.dispatchEvent(new Event('tripi:install-ready'));
+  });
+  window.addEventListener('appinstalled', function() {
+    window.__tripiInstallPrompt = null;
+    window.dispatchEvent(new Event('tripi:installed'));
+  });
 })();
 `;
 
@@ -67,7 +77,7 @@ export default async function Layout({
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body>
         <PwaRegister />

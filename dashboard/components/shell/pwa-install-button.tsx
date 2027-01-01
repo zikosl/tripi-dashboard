@@ -8,32 +8,77 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 };
 
+declare global {
+  interface Window {
+    __tripiInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
+function isStandaloneMode() {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 export function PwaInstallButton({ ar }: { ar: boolean }) {
   const [promptEvent, setPromptEvent] =
     useState<BeforeInstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
-    const onPrompt = (event: Event) => {
+    if (isStandaloneMode()) {
+      setInstalled(true);
+      return;
+    }
+
+    // Grab the event if it already fired before this component mounted (e.g., on /login or during /auth/me).
+    if (window.__tripiInstallPrompt) {
+      setPromptEvent(window.__tripiInstallPrompt);
+    }
+
+    const onReady = () => {
+      if (window.__tripiInstallPrompt) {
+        setPromptEvent(window.__tripiInstallPrompt);
+      }
+    };
+    const onNativePrompt = (event: Event) => {
       event.preventDefault();
+      window.__tripiInstallPrompt = event as BeforeInstallPromptEvent;
       setPromptEvent(event as BeforeInstallPromptEvent);
     };
-    const onInstalled = () => setPromptEvent(null);
+    const onInstalled = () => {
+      window.__tripiInstallPrompt = null;
+      setPromptEvent(null);
+      setInstalled(true);
+    };
 
-    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('tripi:install-ready', onReady);
+    window.addEventListener('beforeinstallprompt', onNativePrompt);
+    window.addEventListener('tripi:installed', onInstalled);
     window.addEventListener('appinstalled', onInstalled);
+
     return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('tripi:install-ready', onReady);
+      window.removeEventListener('beforeinstallprompt', onNativePrompt);
+      window.removeEventListener('tripi:installed', onInstalled);
       window.removeEventListener('appinstalled', onInstalled);
     };
   }, []);
 
-  if (!promptEvent) return null;
+  if (installed || !promptEvent) return null;
 
   async function install() {
-    if (!promptEvent) return;
-    await promptEvent.prompt();
-    const { outcome } = await promptEvent.userChoice;
-    if (outcome === 'accepted') setPromptEvent(null);
+    const current = window.__tripiInstallPrompt ?? promptEvent;
+    if (!current) return;
+    await current.prompt();
+    const { outcome } = await current.userChoice;
+    if (outcome === 'accepted') {
+      window.__tripiInstallPrompt = null;
+      setPromptEvent(null);
+      setInstalled(true);
+    }
   }
 
   return (

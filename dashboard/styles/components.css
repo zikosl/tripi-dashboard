@@ -1681,12 +1681,17 @@ textarea::placeholder {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-md);
 }
-.login-language-link {
+.login-top-actions {
   position: absolute;
   inset-block-start: 18px;
   inset-inline-end: 18px;
-  min-height: 32px;
-  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.login-language-link {
+  min-height: 36px;
+  padding: 0 11px;
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius-sm);

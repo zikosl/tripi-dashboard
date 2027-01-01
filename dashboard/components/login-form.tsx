@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
+import { PwaInstallButton } from './shell/pwa-install-button';
 
 type Locale = 'ar' | 'en';
 type AuthTokens = { accessToken: string; refreshToken: string };
@@ -105,9 +106,12 @@ export function LoginForm({ locale }: { locale: Locale }) {
   return (
     <main className="login">
       <section className="card">
-        <Link className="login-language-link" href={`/${locale === 'ar' ? 'en' : 'ar'}/login`}>
-          {locale === 'ar' ? 'English' : 'العربية'}
-        </Link>
+        <div className="login-top-actions">
+          <PwaInstallButton ar={locale === 'ar'} />
+          <Link className="login-language-link" href={`/${locale === 'ar' ? 'en' : 'ar'}/login`}>
+            {locale === 'ar' ? 'English' : 'العربية'}
+          </Link>
+        </div>
         <div className="login-brand">
           <span className="brand-mark" aria-hidden="true">T</span>
           <span className="brand">Tripi</span>

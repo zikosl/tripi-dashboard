@@ -19,6 +19,7 @@ import {
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AsyncButton } from './async-button';
+import { PwaInstallButton } from './shell/pwa-install-button';
 
 type Role = 'admin' | 'organizer';
 
@@ -352,6 +353,7 @@ export function DashboardShell({
           </div>
 
           <div className="topbar-end">
+            <PwaInstallButton ar={ar} />
             <Link
               className="topbar-chip"
               href={switchLocalePath(pathname, nextLocale)}

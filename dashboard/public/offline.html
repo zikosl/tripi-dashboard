@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#09090b" />
+    <title>Tripi Dashboard — Offline</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #09090b;
+        color: #fafafa;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        text-align: center;
+      }
+      .card {
+        max-width: 360px;
+        padding: 28px 24px;
+        border-radius: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: #111113;
+      }
+      .mark {
+        width: 44px;
+        height: 44px;
+        margin: 0 auto 14px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        background: #f05a18;
+        color: #fff;
+        font-weight: 800;
+        font-size: 20px;
+      }
+      h1 { margin: 0 0 8px; font-size: 18px; }
+      p { margin: 0 0 18px; color: #a1a1aa; font-size: 13.5px; line-height: 1.5; }
+      button {
+        height: 40px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 10px;
+        background: #f4f4f5;
+        color: #09090b;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="mark">T</div>
+      <h1>لا يوجد اتصال بالإنترنت</h1>
+      <p>You appear to be offline. Check your connection and try again to access Tripi Dashboard.</p>
+      <button onclick="location.reload()">إعادة المحاولة · Retry</button>
+    </main>
+  </body>
+</html>

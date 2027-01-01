@@ -1,6 +1,15 @@
-const CACHE_NAME = 'tripi-dashboard-v1';
+const CACHE_NAME = 'tripi-dashboard-v2';
+const PRECACHE_URLS = [
+  '/offline.html',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/maskable-512.png',
+];
 
-self.addEventListener('install', () => {
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).catch(() => undefined),
+  );
   self.skipWaiting();
 });
 
@@ -25,7 +34,9 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match(request).then((res) => res || Response.error())),
+      fetch(request).catch(
+        () => caches.match('/offline.html').then((res) => res || Response.error()),
+      ),
     );
     return;
   }

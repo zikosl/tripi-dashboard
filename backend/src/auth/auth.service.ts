@@ -1,40 +1,386 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
+import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+
+const OTP_TTL_MS = 10 * 60_000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_COOLDOWN_MS = 45_000;
+
 @Injectable()
 export class AuthService {
-  constructor(private readonly db: PrismaService, private readonly jwt: JwtService) {}
-  async register(input: { firstName: string; lastName: string; email: string; phone:string; password: string }, request: Request) {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly jwt: JwtService,
+    private readonly mail: MailService,
+  ) {}
+
+  async register(
+    input: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+      password: string;
+    },
+    request: Request,
+  ) {
     const normalizedEmail = input.email.trim().toLowerCase();
-    if (await this.db.user.findUnique({ where: { normalizedEmail } })) throw new ConflictException('An account with this email already exists.');
-    const localPhone=input.phone.replace(/\D/g,'');
-    const normalizedPhone=`+213${localPhone.slice(1)}`;
-    if(await this.db.user.findFirst({where:{normalizedPhone}}))throw new ConflictException('An account with this phone number already exists.');
-    const user = await this.db.user.create({ data: { firstName: input.firstName, lastName: input.lastName, email: input.email, normalizedEmail, phone:localPhone,normalizedPhone,passwordHash: await argon2.hash(input.password) } });
+    if (await this.db.user.findUnique({ where: { normalizedEmail } })) {
+      throw new ConflictException('An account with this email already exists.');
+    }
+    const localPhone = input.phone.replace(/\D/g, '');
+    const normalizedPhone = `+213${localPhone.slice(1)}`;
+    if (await this.db.user.findFirst({ where: { normalizedPhone } })) {
+      throw new ConflictException('An account with this phone number already exists.');
+    }
+    const user = await this.db.user.create({
+      data: {
+        firstName: input.firstName.trim(),
+        lastName: input.lastName.trim(),
+        email: input.email.trim(),
+        normalizedEmail,
+        phone: localPhone,
+        normalizedPhone,
+        passwordHash: await argon2.hash(input.password),
+      },
+    });
     return this.createSession(user, request);
   }
+
   async login(input: { email: string; password: string }, request: Request) {
-    const user = await this.db.user.findUnique({ where: { normalizedEmail: input.email.trim().toLowerCase() } });
-    if (!user || user.status !== 'ACTIVE' || !(await argon2.verify(user.passwordHash, input.password))) {
+    const user = await this.db.user.findUnique({
+      where: { normalizedEmail: input.email.trim().toLowerCase() },
+    });
+    if (
+      !user ||
+      user.status !== 'ACTIVE' ||
+      !(await argon2.verify(user.passwordHash, input.password))
+    ) {
       throw new UnauthorizedException('Invalid email or password.');
     }
-    await this.db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.db.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
     return this.createSession(user, request);
   }
-  async refresh(raw: string, request: Request) {
-    let claims: { sub: string; sid: string }; try { claims = await this.jwt.verifyAsync(raw, { secret: process.env.JWT_REFRESH_SECRET }); } catch { throw new UnauthorizedException(); }
-    const session = await this.db.session.findUnique({ where: { id: claims.sid }, include: { user: true } });
-    if (!session || session.revokedAt || session.expiresAt < new Date() || !(await argon2.verify(session.refreshTokenHash, raw))) throw new UnauthorizedException();
-    await this.db.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } }); return this.createSession(session.user, request);
+
+  async requestOtp(email: string, localeHeader?: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const recent = await this.db.emailOtp.findFirst({
+      where: {
+        normalizedEmail,
+        createdAt: { gt: new Date(Date.now() - OTP_COOLDOWN_MS) },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (recent) {
+      throw new BadRequestException(
+        'Please wait a few seconds before requesting a new code.',
+      );
+    }
+
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const codeHash = this.hashOtp(normalizedEmail, code);
+
+    // Invalidate any previous unused codes for this email.
+    await this.db.emailOtp.updateMany({
+      where: { normalizedEmail, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+
+    await this.db.emailOtp.create({
+      data: {
+        normalizedEmail,
+        codeHash,
+        expiresAt: new Date(Date.now() + OTP_TTL_MS),
+      },
+    });
+
+    const locale: 'ar' | 'en' = localeHeader?.toLowerCase().startsWith('ar')
+      ? 'ar'
+      : 'en';
+    await this.mail.sendOtpEmail(email.trim(), code, locale);
+
+    return { sent: true, expiresInSeconds: OTP_TTL_MS / 1000 };
   }
-  async logout(raw: string) { try { const claims = await this.jwt.verifyAsync<{ sid: string }>(raw, { secret: process.env.JWT_REFRESH_SECRET }); await this.db.session.updateMany({ where: { id: claims.sid, revokedAt: null }, data: { revokedAt: new Date() } }); } catch {} return { loggedOut: true }; }
-  async me(id: string, locale?: string) { return this.db.user.findUniqueOrThrow({ where: { id }, select: { id: true, firstName: true, lastName: true, email: true, role: true, status: true, locale: true, memberships: { select: { organizerId: true, permissions: true, isOwner: true } } } }); }
-  private async createSession(user: { id: string; role: string }, request: Request) {
-    const session = await this.db.session.create({ data: { userId: user.id, refreshTokenHash: 'pending', userAgent: request.get('user-agent'), ipAddress: request.ip, expiresAt: new Date(Date.now() + 30 * 86_400_000) } });
-    const accessToken = await this.jwt.signAsync({ sub: user.id, role: user.role }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '15m' });
-    const refreshToken = await this.jwt.signAsync({ sub: user.id, sid: session.id }, { secret: process.env.JWT_REFRESH_SECRET, expiresIn: '30d' });
-    await this.db.session.update({ where: { id: session.id }, data: { refreshTokenHash: await argon2.hash(refreshToken) } }); return { accessToken, refreshToken };
+
+  async verifyOtp(input: { email: string; code: string }, request: Request) {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const otp = await this.db.emailOtp.findFirst({
+      where: {
+        normalizedEmail,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!otp || otp.attempts >= OTP_MAX_ATTEMPTS) {
+      throw new UnauthorizedException('Invalid or expired verification code.');
+    }
+
+    const expected = Buffer.from(otp.codeHash, 'hex');
+    const actual = Buffer.from(
+      this.hashOtp(normalizedEmail, input.code.trim()),
+      'hex',
+    );
+    const valid =
+      expected.length === actual.length && timingSafeEqual(expected, actual);
+
+    if (!valid) {
+      await this.db.emailOtp.update({
+        where: { id: otp.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new UnauthorizedException('Invalid verification code.');
+    }
+
+    await this.db.emailOtp.update({
+      where: { id: otp.id },
+      data: { consumedAt: new Date() },
+    });
+
+    const user = await this.db.user.findUnique({ where: { normalizedEmail } });
+    if (user) {
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('This account is not active.');
+      }
+      await this.db.user.update({
+        where: { id: user.id },
+        data: {
+          lastLoginAt: new Date(),
+          emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+        },
+      });
+      const tokens = await this.createSession(user, request);
+      return {
+        needsProfile: false as const,
+        ...tokens,
+        hasPhone: Boolean(user.phone),
+      };
+    }
+
+    const onboardingToken = await this.jwt.signAsync(
+      { email: normalizedEmail, purpose: 'otp_onboarding' },
+      { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '15m' },
+    );
+    return { needsProfile: true as const, onboardingToken };
+  }
+
+  async completeOtpProfile(
+    input: { onboardingToken: string; fullName: string; phone: string },
+    request: Request,
+  ) {
+    let claims: { email: string; purpose?: string };
+    try {
+      claims = await this.jwt.verifyAsync(input.onboardingToken, {
+        secret: process.env.JWT_ACCESS_SECRET,
+      });
+    } catch {
+      throw new UnauthorizedException('Verification session expired. Please try again.');
+    }
+    if (claims.purpose !== 'otp_onboarding' || !claims.email) {
+      throw new UnauthorizedException('Invalid onboarding token.');
+    }
+
+    const normalizedEmail = claims.email.trim().toLowerCase();
+    const parts = input.fullName.trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) {
+      throw new BadRequestException('Full name is required.');
+    }
+    const firstName = parts[0]!;
+    const lastName = parts.slice(1).join(' ') || '-';
+
+    const localPhone = input.phone.replace(/\D/g, '');
+    if (!/^0[567]\d{8}$/.test(localPhone)) {
+      throw new BadRequestException('Phone must be a valid Algerian mobile number.');
+    }
+    const normalizedPhone = `+213${localPhone.slice(1)}`;
+    if (await this.db.user.findFirst({ where: { normalizedPhone } })) {
+      throw new ConflictException('An account with this phone number already exists.');
+    }
+
+    const existing = await this.db.user.findUnique({ where: { normalizedEmail } });
+    if (existing) {
+      const tokens = await this.createSession(existing, request);
+      return { ...tokens, hasPhone: Boolean(existing.phone) };
+    }
+
+    const randomPassword = randomBytes(24).toString('base64url');
+    const user = await this.db.user.create({
+      data: {
+        firstName,
+        lastName,
+        email: normalizedEmail,
+        normalizedEmail,
+        phone: localPhone,
+        normalizedPhone,
+        emailVerifiedAt: new Date(),
+        lastLoginAt: new Date(),
+        passwordHash: await argon2.hash(randomPassword),
+        role: 'CUSTOMER',
+        status: 'ACTIVE',
+      },
+    });
+
+    const tokens = await this.createSession(user, request);
+    return { ...tokens, hasPhone: Boolean(user.phone) };
+  }
+
+  async refresh(raw: string, request: Request) {
+    let claims: { sub: string; sid: string };
+    try {
+      claims = await this.jwt.verifyAsync(raw, {
+        secret: process.env.JWT_REFRESH_SECRET,
+      });
+    } catch {
+      throw new UnauthorizedException();
+    }
+    const session = await this.db.session.findUnique({
+      where: { id: claims.sid },
+      include: { user: true },
+    });
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt < new Date() ||
+      !(await argon2.verify(session.refreshTokenHash, raw))
+    ) {
+      throw new UnauthorizedException();
+    }
+    await this.db.session.update({
+      where: { id: session.id },
+      data: { revokedAt: new Date() },
+    });
+    return this.createSession(session.user, request);
+  }
+
+  async logout(raw: string) {
+    try {
+      const claims = await this.jwt.verifyAsync<{ sid: string }>(raw, {
+        secret: process.env.JWT_REFRESH_SECRET,
+      });
+      await this.db.session.updateMany({
+        where: { id: claims.sid, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    } catch {
+      // Ignore invalid logout token
+    }
+    return { loggedOut: true };
+  }
+
+  async me(id: string, _locale?: string) {
+    return this.db.user.findUniqueOrThrow({
+      where: { id },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        role: true,
+        status: true,
+        locale: true,
+        memberships: {
+          select: { organizerId: true, permissions: true, isOwner: true },
+        },
+      },
+    });
+  }
+
+  async updateMe(
+    id: string,
+    input: { firstName?: string; lastName?: string; fullName?: string; phone?: string },
+  ) {
+    let firstName = input.firstName?.trim();
+    let lastName = input.lastName?.trim();
+    if (input.fullName?.trim()) {
+      const parts = input.fullName.trim().split(/\s+/).filter(Boolean);
+      if (parts.length) {
+        firstName = parts[0];
+        lastName = parts.slice(1).join(' ') || '-';
+      }
+    }
+
+    let localPhone: string | undefined;
+    let normalizedPhone: string | undefined;
+    if (input.phone !== undefined && input.phone.trim() !== '') {
+      localPhone = input.phone.replace(/\D/g, '');
+      if (!/^0[567]\d{8}$/.test(localPhone)) {
+        throw new BadRequestException('Phone must be a valid Algerian mobile number.');
+      }
+      normalizedPhone = `+213${localPhone.slice(1)}`;
+      const conflict = await this.db.user.findFirst({
+        where: { normalizedPhone, id: { not: id } },
+      });
+      if (conflict) {
+        throw new ConflictException('An account with this phone number already exists.');
+      }
+    }
+
+    return this.db.user.update({
+      where: { id },
+      data: {
+        ...(firstName ? { firstName } : {}),
+        ...(lastName ? { lastName } : {}),
+        ...(localPhone ? { phone: localPhone, normalizedPhone } : {}),
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        role: true,
+        status: true,
+        locale: true,
+      },
+    });
+  }
+
+  private hashOtp(normalizedEmail: string, code: string) {
+    const secret = process.env.JWT_ACCESS_SECRET ?? 'tripi-otp-salt';
+    return createHash('sha256')
+      .update(`${secret}:${normalizedEmail}:${code}`)
+      .digest('hex');
+  }
+
+  private async createSession(
+    user: { id: string; role: string },
+    request: Request,
+  ) {
+    const session = await this.db.session.create({
+      data: {
+        userId: user.id,
+        refreshTokenHash: 'pending',
+        userAgent: request.get('user-agent'),
+        ipAddress: request.ip,
+        expiresAt: new Date(Date.now() + 30 * 86_400_000),
+      },
+    });
+    const accessToken = await this.jwt.signAsync(
+      { sub: user.id, role: user.role },
+      { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '15m' },
+    );
+    const refreshToken = await this.jwt.signAsync(
+      { sub: user.id, sid: session.id },
+      { secret: process.env.JWT_REFRESH_SECRET, expiresIn: '30d' },
+    );
+    await this.db.session.update({
+      where: { id: session.id },
+      data: { refreshTokenHash: await argon2.hash(refreshToken) },
+    });
+    return { accessToken, refreshToken };
   }
 }

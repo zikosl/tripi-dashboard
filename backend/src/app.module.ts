@@ -13,6 +13,7 @@ import { CreditService } from './credit/credit.service.js';
 import { DashboardController } from './dashboard/dashboard.controller.js';
 import { DashboardService } from './dashboard/dashboard.service.js';
 import { HealthController } from './health/health.controller.js';
+import { MailService } from './mail/mail.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { LocalStorageService } from './uploads/local-storage.service.js';
 
@@ -32,6 +33,7 @@ import { LocalStorageService } from './uploads/local-storage.service.js';
   ],
   providers: [
     PrismaService,
+    MailService,
     AuthService,
     BookingsService,
     DashboardService,

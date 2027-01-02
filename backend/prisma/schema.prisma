@@ -553,3 +553,15 @@ model AuditLog {
   @@index([createdAt])
   @@index([resourceType, resourceId])
 }
+
+model EmailOtp {
+  id              String    @id @default(uuid())
+  normalizedEmail String
+  codeHash        String
+  attempts        Int       @default(0)
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([normalizedEmail, createdAt])
+}

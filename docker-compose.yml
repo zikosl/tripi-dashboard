@@ -25,7 +25,13 @@ services:
       STORAGE_PROVIDER: local
       LOCAL_STORAGE_PATH: /app/uploads
       LOCAL_STORAGE_PUBLIC_URL: https://${TRIPI_DOMAIN}/uploads
-      MAIL_TRANSPORT: disabled
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       SEED_DATABASE: ${SEED_DATABASE:-false}
       SEED_DEFAULT_PASSWORD: ${SEED_DEFAULT_PASSWORD:-}
     volumes:

@@ -309,8 +309,12 @@ export function TripWizard({
 
     const latRaw = String(data.get('departureLatitude') ?? '').trim();
     const lngRaw = String(data.get('departureLongitude') ?? '').trim();
-    if (latRaw && Number.isFinite(Number(latRaw))) body.departureLatitude = Number(latRaw);
-    if (lngRaw && Number.isFinite(Number(lngRaw))) body.departureLongitude = Number(lngRaw);
+    const fallbackLat = numberValue(trip?.departureLatitude ?? agency?.agencyLatitude) ?? 36.7538;
+    const fallbackLng = numberValue(trip?.departureLongitude ?? agency?.agencyLongitude) ?? 3.0588;
+    body.departureLatitude =
+      latRaw && Number.isFinite(Number(latRaw)) ? Number(latRaw) : fallbackLat;
+    body.departureLongitude =
+      lngRaw && Number.isFinite(Number(lngRaw)) ? Number(lngRaw) : fallbackLng;
 
     if (!editing) {
       body.slug = autoSlug(finalTitleEn || finalTitleAr);

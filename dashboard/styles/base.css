@@ -8,6 +8,16 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  font-family:
+    'IBM Plex Sans Arabic',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
 html {
   background: var(--canvas);
   color: var(--ink);
@@ -20,12 +30,6 @@ body {
   min-height: 100dvh;
   background: var(--canvas);
   color: var(--ink);
-  font-family:
-    'IBM Plex Sans Arabic',
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
   font-size: 13.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -48,7 +52,15 @@ input,
 select,
 textarea {
   font: inherit;
+  font-family: inherit;
   color: inherit;
+}
+
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'] {
+  direction: ltr;
+  text-align: start;
 }
 
 button {

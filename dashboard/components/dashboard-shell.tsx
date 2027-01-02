@@ -80,7 +80,21 @@ export function DashboardShell({
 
   useEffect(() => {
     setDrawerOpen(false);
-  }, [pathname]);
+    if (role !== 'organizer' || !sessionReady) return;
+    const accessToken = sessionStorage.getItem('tripi.accessToken');
+    if (!accessToken) return;
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
+    fetch(`${apiUrl}/dashboard/credit/summary`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = (await res.json()) as { data?: CreditSnippet };
+        if (json.data) setCredit(json.data);
+      })
+      .catch(() => undefined);
+  }, [pathname, role, sessionReady]);
 
   useEffect(() => {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
@@ -133,6 +147,7 @@ export function DashboardShell({
       if (role === 'organizer') {
         fetch(`${apiUrl}/dashboard/credit/summary`, {
           headers: { Authorization: `Bearer ${accessToken}` },
+          cache: 'no-store',
           signal: controller.signal,
         })
           .then(async (res) => {

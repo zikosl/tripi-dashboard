@@ -60,6 +60,7 @@ export function DashboardOverview({
       `${process.env.NEXT_PUBLIC_API_URL ?? '/api/v1'}/dashboard/${role}/overview`,
       {
         headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
         signal: controller.signal,
       },
     )

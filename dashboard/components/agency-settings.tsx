@@ -12,6 +12,13 @@ type Wilaya = {
   cities: Array<{ nameEn: string; nameAr: string }>;
 };
 type Agency = {
+  creditBalance?: string;
+  creditPerValidatedSeat?: string;
+  creditExempt?: boolean;
+  allowNegativeCredit?: boolean;
+  creditMode?: 'PREPAID' | 'FREE' | 'ALLOW_NEGATIVE';
+  canAcceptBookings?: boolean;
+  lowCreditAlert?: boolean;
   agencyWilaya?: string;
   agencyCity?: string;
   agencyAddress?: string;
@@ -39,6 +46,7 @@ export function AgencySettings({ ar }: { ar: boolean }) {
       fetch(`${apiUrl}/public/locations`).then((response) => response.json()),
       fetch(`${apiUrl}/dashboard/organizer/settings`, {
         headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
       }).then((response) => response.json()),
     ]).then(([locations, settings]) => {
       setWilayas(locations.data?.wilayas ?? locations.wilayas ?? []);
@@ -91,6 +99,62 @@ export function AgencySettings({ ar }: { ar: boolean }) {
         title={ar ? 'موقع الوكالة' : 'Agency location'}
         description={ar ? 'سيتم اقتراح هذا الموقع تلقائيًا كنقطة انطلاق عند إنشاء رحلة.' : 'This location will be suggested automatically when creating a trip.'}
       />
+      <section className="card" style={{ marginBottom: 16 }}>
+        <div className="panel-head" style={{ marginBottom: 10 }}>
+          <div>
+            <h2>{ar ? 'رصيد الوكالة' : 'Agency credit'}</h2>
+            <p className="muted">
+              {agency.creditExempt
+                ? ar
+                  ? 'الوكالة تعمل بالوضع المجاني بدون خصم رصيد.'
+                  : 'Your agency is in free mode (no credit deducted).'
+                : agency.allowNegativeCredit
+                  ? ar
+                    ? 'مسموح بالعمل برصيد سالب.'
+                    : 'Negative balance is enabled for your agency.'
+                  : ar
+                    ? 'يُخصم الرصيد تلقائيًا عند تأكيد كل مشارك.'
+                    : 'Credit is deducted per validated seat.'}
+            </p>
+          </div>
+          <span
+            className={`badge status-badge ${
+              agency.canAcceptBookings ? 'status-active' : 'status-suspended'
+            }`}
+          >
+            {agency.canAcceptBookings
+              ? ar
+                ? 'مفتوح للحجز'
+                : 'Accepting bookings'
+              : ar
+                ? 'متوقف (أضف رصيد)'
+                : 'Blocked (no credit)'}
+          </span>
+        </div>
+        <div className="agency-metrics">
+          <div className="card" style={{ padding: 14 }}>
+            <span>{ar ? 'الرصيد الحالي' : 'Current balance'}</span>
+            <strong className="ltr-data">
+              {new Intl.NumberFormat('fr-DZ', { maximumFractionDigits: 2 }).format(
+                Number(agency.creditBalance ?? 0),
+              )}{' '}
+              DZD
+            </strong>
+          </div>
+          <div className="card" style={{ padding: 14 }}>
+            <span>{ar ? 'الرسوم / مقعد مؤكد' : 'Fee / validated seat'}</span>
+            <strong className="ltr-data">
+              {agency.creditExempt
+                ? ar
+                  ? 'مجاني'
+                  : 'Free'
+                : `${new Intl.NumberFormat('fr-DZ', { maximumFractionDigits: 2 }).format(
+                    Number(agency.creditPerValidatedSeat ?? 0),
+                  )} DZD`}
+            </strong>
+          </div>
+        </div>
+      </section>
       <form
         className="card settings-form"
         onSubmit={(event) => void save(event)}

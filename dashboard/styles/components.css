@@ -2622,3 +2622,107 @@ textarea::placeholder {
   color: var(--brand);
   font-variant-numeric: tabular-nums;
 }
+
+/* Global Toast Notifications (Dashboard) */
+.toast-viewport {
+  position: fixed;
+  bottom: 20px;
+  inset-inline-end: 20px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast-item {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  animation: tripi-toast-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-item.toast-success {
+  border-inline-start: 3px solid var(--success);
+}
+
+.toast-item.toast-error {
+  border-inline-start: 3px solid var(--danger);
+}
+
+.toast-item.toast-info {
+  border-inline-start: 3px solid var(--brand);
+}
+
+.toast-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.toast-success .toast-icon {
+  color: var(--success);
+}
+
+.toast-error .toast-icon {
+  color: var(--danger);
+}
+
+.toast-info .toast-icon {
+  color: var(--brand);
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toast-close:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+@keyframes tripi-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 720px) {
+  .toast-viewport {
+    bottom: calc(var(--bottom-nav-height) + 14px);
+    inset-inline: 16px;
+    width: auto;
+  }
+}

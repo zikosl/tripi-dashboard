@@ -14,6 +14,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { LocationMapPicker } from './location-map-picker';
 import { ProfileSettingsPanel } from './profile-settings-panel';
 import { EmptyState, LoadingState, PageHeader } from './ui/dashboard-ui';
+import { useToast } from './ui/toast';
 
 type Wilaya = {
   code: string;
@@ -54,6 +55,7 @@ type Tab = 'agency' | 'location' | 'profile';
 export function AgencySettings({ ar }: { ar: boolean }) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
   const locale = ar ? 'ar' : 'en';
+  const toast = useToast();
   const [tab, setTab] = useState<Tab>('agency');
   const [agency, setAgency] = useState<Agency>();
   const [wilayas, setWilayas] = useState<Wilaya[]>([]);
@@ -137,11 +139,13 @@ export function AgencySettings({ ar }: { ar: boolean }) {
         }),
       });
       await load();
-      setInfoMsg(
-        ar ? 'تم حفظ معلومات الوكالة بنجاح.' : 'Agency information saved.',
-      );
+      const ok = ar ? 'تم حفظ معلومات الوكالة بنجاح.' : 'Agency information saved.';
+      setInfoMsg(ok);
+      toast.success(ok);
     } catch (cause) {
-      setInfoErr(cause instanceof Error ? cause.message : String(cause));
+      const msg = cause instanceof Error ? cause.message : String(cause);
+      setInfoErr(msg);
+      toast.error(msg);
     } finally {
       setInfoSaving(false);
     }
@@ -166,13 +170,15 @@ export function AgencySettings({ ar }: { ar: boolean }) {
       );
       setAgencyEmailStep('verify');
       setAgencyOtpCode('');
-      setAgencyEmailMsg(
-        ar
-          ? `تم إرسال رمز التحقق إلى ${newAgencyEmail.trim()}`
-          : `Verification code sent to ${newAgencyEmail.trim()}`,
-      );
+      const ok = ar
+        ? `تم إرسال رمز التحقق إلى ${newAgencyEmail.trim()}`
+        : `Verification code sent to ${newAgencyEmail.trim()}`;
+      setAgencyEmailMsg(ok);
+      toast.info(ok);
     } catch (cause) {
-      setAgencyEmailErr(cause instanceof Error ? cause.message : String(cause));
+      const msg = cause instanceof Error ? cause.message : String(cause);
+      setAgencyEmailErr(msg);
+      toast.error(msg);
     } finally {
       setAgencyEmailBusy(false);
     }
@@ -200,13 +206,15 @@ export function AgencySettings({ ar }: { ar: boolean }) {
       setAgencyOtpCode('');
       setAgencyEmailStep('idle');
       await load();
-      setAgencyEmailMsg(
-        ar
-          ? 'تم تأكيد وتحديث البريد الرسمي للوكالة.'
-          : 'Agency contact email verified and updated.',
-      );
+      const ok = ar
+        ? 'تم تأكيد وتحديث البريد الرسمي للوكالة.'
+        : 'Agency contact email verified and updated.';
+      setAgencyEmailMsg(ok);
+      toast.success(ok);
     } catch (cause) {
-      setAgencyEmailErr(cause instanceof Error ? cause.message : String(cause));
+      const msg = cause instanceof Error ? cause.message : String(cause);
+      setAgencyEmailErr(msg);
+      toast.error(msg);
     } finally {
       setAgencyEmailBusy(false);
     }
@@ -230,9 +238,12 @@ export function AgencySettings({ ar }: { ar: boolean }) {
         body: JSON.stringify(body),
       });
       setLocSaved(true);
+      toast.success(ar ? 'تم حفظ إعدادات الموقع.' : 'Location settings saved.');
       await load();
     } catch (cause) {
-      setLocErr(cause instanceof Error ? cause.message : String(cause));
+      const msg = cause instanceof Error ? cause.message : String(cause);
+      setLocErr(msg);
+      toast.error(msg);
     } finally {
       setLocSaving(false);
     }

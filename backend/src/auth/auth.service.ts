@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -77,6 +78,11 @@ export class AuthService {
       !(await argon2.verify(user.passwordHash, input.password))
     ) {
       throw new UnauthorizedException('Invalid email or password.');
+    }
+    if (user.role === 'CUSTOMER') {
+      throw new ForbiddenException(
+        'Customer accounts must sign in through the Tripi mobile app.',
+      );
     }
     await this.db.user.update({
       where: { id: user.id },
@@ -167,6 +173,19 @@ export class AuthService {
     return this.issueOtp(email, localeHeader);
   }
 
+  private assertCustomerAppRole(role: string) {
+    if (role === 'SUPER_ADMIN') {
+      throw new ForbiddenException(
+        'Admin accounts must sign in through the Tripi Dashboard (https://tripi.openzey.com).',
+      );
+    }
+    if (role === 'ORGANIZER_ADMIN' || role === 'ORGANIZER_STAFF') {
+      throw new ForbiddenException(
+        'Agency accounts must sign in through the Tripi Dashboard (https://tripi.openzey.com).',
+      );
+    }
+  }
+
   async verifyOtp(input: { email: string; code: string }, request: Request) {
     const normalizedEmail = await this.consumeOtp(input.email, input.code);
 
@@ -175,6 +194,7 @@ export class AuthService {
       if (user.status !== 'ACTIVE') {
         throw new UnauthorizedException('This account is not active.');
       }
+      this.assertCustomerAppRole(user.role);
       await this.db.user.update({
         where: { id: user.id },
         data: {
@@ -354,6 +374,7 @@ export class AuthService {
       if (user.status !== 'ACTIVE') {
         throw new UnauthorizedException('This account is not active.');
       }
+      this.assertCustomerAppRole(user.role);
       await this.db.user.update({
         where: { id: user.id },
         data: {

@@ -21,6 +21,7 @@ import { SelectField, TextAreaField, TextField } from './ui/form-controls';
 import { DatePickerField, TimePickerField } from './ui/schedule-controls';
 import { TagInputField } from './ui/tag-input';
 import { EmptyState, LoadingState, PageHeader } from './ui/dashboard-ui';
+import { useToast } from './ui/toast';
 
 type Item = Record<string, unknown>;
 type Wilaya = {
@@ -59,6 +60,7 @@ export function TripWizard({
   const ar = locale === 'ar';
   const editing = Boolean(tripId);
   const router = useRouter();
+  const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
 
   const [step, setStep] = useState(1);
@@ -329,16 +331,26 @@ export function TripWizard({
       for (const image of selectedImages) {
         await uploadImage(apiUrl, String(saved.id), image, locale);
       }
+      toast.success(
+        editing
+          ? ar
+            ? 'تم حفظ تعديلات الرحلة بنجاح.'
+            : 'Trip changes saved.'
+          : ar
+            ? 'تم إنشاء الرحلة بنجاح.'
+            : 'Trip created successfully.',
+      );
       router.push(`/${locale}/${role}/trips`);
       router.refresh();
     } catch (cause) {
-      setError(
+      const msg =
         cause instanceof Error
           ? cause.message
           : ar
             ? 'تعذر حفظ الرحلة.'
-            : 'Could not save the trip.',
-      );
+            : 'Could not save the trip.';
+      setError(msg);
+      toast.error(msg);
       setSaving(false);
     }
   }

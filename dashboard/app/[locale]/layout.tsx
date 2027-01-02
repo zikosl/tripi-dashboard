@@ -8,6 +8,7 @@ import '../../styles/tokens.css';
 import '../../styles/base.css';
 import '../../styles/components.css';
 import { PwaRegister } from '../../components/shell/pwa-register';
+import { ToastProvider } from '../../components/ui/toast';
 
 export const metadata: Metadata = {
   title: { default: 'Tripi Dashboard', template: '%s | Tripi' },
@@ -81,7 +82,7 @@ export default async function Layout({
       </head>
       <body>
         <PwaRegister />
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

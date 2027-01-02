@@ -62,6 +62,7 @@ export function TripWizard({
   const router = useRouter();
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  const enteredStep3At = useRef<number>(0);
 
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -229,12 +230,16 @@ export function TripWizard({
       return;
     }
     setError(undefined);
-    setStep((v) => Math.min(3, v + 1));
+    setStep((v) => {
+      const nextStep = Math.min(3, v + 1);
+      if (nextStep === 3) enteredStep3At.current = Date.now();
+      return nextStep;
+    });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || step !== 3 || Date.now() - enteredStep3At.current < 350) return;
 
     const err1 = validateStep(1);
     const err2 = validateStep(2);
@@ -1006,12 +1011,22 @@ export function TripWizard({
               {step === 1 ? (ar ? 'إلغاء' : 'Cancel') : ar ? 'السابق' : 'Back'}
             </button>
             {step < 3 ? (
-              <button className="primary-action" onClick={next} type="button">
+              <button
+                className="primary-action"
+                key="wizard-continue"
+                onClick={next}
+                type="button"
+              >
                 {ar ? 'التالي' : 'Continue'}
                 {ar ? <IoArrowBack /> : <IoArrowForward />}
               </button>
             ) : (
-              <button className="primary-action" disabled={saving} type="submit">
+              <button
+                className="primary-action"
+                disabled={saving}
+                key="wizard-publish"
+                type="submit"
+              >
                 {saving && <span className="spinner" />}
                 {saving
                   ? ar

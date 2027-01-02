@@ -473,6 +473,8 @@ export class DashboardService {
         },
         totalSeats: input.totalSeats,
         isFamilyOnly: input.isFamilyOnly ?? false,
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
         createdById: user.sub,
         translations: {
           create: [

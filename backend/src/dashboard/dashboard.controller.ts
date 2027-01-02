@@ -228,6 +228,8 @@ class UpdateAgencyProfileDto {
   @IsOptional() @IsString() @MaxLength(600) description?: string;
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
   @IsOptional() @IsString() @MaxLength(80) city?: string;
+  @IsOptional() @IsString() @MaxLength(80) agencyWilaya?: string;
+  @IsOptional() @IsString() @MaxLength(80) agencyCity?: string;
   @IsOptional() @IsString() @MaxLength(800) cancellationPolicy?: string;
 }
 class RequestEmailOtpDto {

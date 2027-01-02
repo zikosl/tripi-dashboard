@@ -273,6 +273,7 @@ export function DashboardSection({
   const [bookingSeats, setBookingSeats] = useState(1);
   const [departureWilaya, setDepartureWilaya] = useState('');
   const [destinationWilaya, setDestinationWilaya] = useState('');
+  const [organizerWilaya, setOrganizerWilaya] = useState('');
   const [agencyLocation, setAgencyLocation] = useState<Item | undefined>();
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -554,6 +555,9 @@ export function DashboardSection({
   const selectedDestinationWilaya = catalog.wilayas.find(
     (item) => item.nameEn === destinationWilaya,
   );
+  const selectedOrganizerWilaya = catalog.wilayas.find(
+    (item) => item.nameEn === organizerWilaya,
+  );
 
   return (
     <>
@@ -573,6 +577,7 @@ export function DashboardSection({
                     setEditing(null);
                     setDepartureWilaya('');
                     setDestinationWilaya('');
+                    setOrganizerWilaya('');
                     setModal(true);
                   }
             }
@@ -731,6 +736,22 @@ export function DashboardSection({
                                 setDestinationWilaya(
                                   String(row.item?.destinationWilaya ?? ''),
                                 );
+                                if (section === 'organizers') {
+                                  const rawCity = String(
+                                    row.item?.agencyCity ?? row.item?.city ?? '',
+                                  );
+                                  const matchedWilaya =
+                                    String(row.item?.agencyWilaya ?? '') ||
+                                    catalog.wilayas.find((w) =>
+                                      w.cities.some(
+                                        (c) =>
+                                          c.nameEn === rawCity ||
+                                          c.nameAr === rawCity,
+                                      ),
+                                    )?.nameEn ||
+                                    '';
+                                  setOrganizerWilaya(matchedWilaya);
+                                }
                                 setModal(true);
                               }}
                               type="button"
@@ -862,32 +883,31 @@ export function DashboardSection({
                       </option>
                       {catalog.wilayas.map((wilaya) => (
                         <option key={wilaya.code} value={wilaya.nameEn}>
-                          {ar ? wilaya.nameAr : wilaya.nameEn}
+                          {wilaya.code} · {ar ? wilaya.nameAr : wilaya.nameEn}
                         </option>
                       ))}
                     </select>
                   ) : field.name === 'departureCity' ? (
-                    <>
-                      <input
-                        defaultValue={
-                          editing
-                            ? editValue(editing.item, field.name)
-                            : String(agencyLocation?.agencyCity ?? '')
-                        }
-                        disabled={saving}
-                        list="departure-cities"
-                        name={field.name}
-                        required
-                      />
-                      <datalist id="departure-cities">
-                        {selectedDepartureWilaya?.cities.map((city) => (
-                          <option
-                            key={city.nameEn}
-                            value={ar ? city.nameAr : city.nameEn}
-                          />
-                        ))}
-                      </datalist>
-                    </>
+                    <select
+                      defaultValue={
+                        editing
+                          ? editValue(editing.item, field.name)
+                          : String(agencyLocation?.agencyCity ?? '')
+                      }
+                      disabled={saving || !selectedDepartureWilaya}
+                      key={`dep-${departureWilaya}`}
+                      name={field.name}
+                      required
+                    >
+                      <option value="">
+                        {ar ? 'اختر المدينة' : 'Select city'}
+                      </option>
+                      {(selectedDepartureWilaya?.cities ?? []).map((city) => (
+                        <option key={city.nameEn} value={city.nameEn}>
+                          {ar ? city.nameAr : city.nameEn}
+                        </option>
+                      ))}
+                    </select>
                   ) : field.name === 'destinationWilaya' ? (
                     <select
                       disabled={saving}
@@ -898,24 +918,63 @@ export function DashboardSection({
                     >
                       <option value="">{ar ? 'اختر ولاية الوجهة' : 'Select destination wilaya'}</option>
                       {catalog.wilayas.map((wilaya) => (
-                        <option key={wilaya.code} value={wilaya.nameEn}>{ar ? wilaya.nameAr : wilaya.nameEn}</option>
+                        <option key={wilaya.code} value={wilaya.nameEn}>
+                          {wilaya.code} · {ar ? wilaya.nameAr : wilaya.nameEn}
+                        </option>
                       ))}
                     </select>
                   ) : field.name === 'destinationCity' ? (
-                    <>
-                      <input
-                        defaultValue={editing ? editValue(editing.item, field.name) : ''}
+                    <select
+                      defaultValue={editing ? editValue(editing.item, field.name) : ''}
+                      disabled={saving || !selectedDestinationWilaya}
+                      key={`dest-${destinationWilaya}`}
+                      name={field.name}
+                      required
+                    >
+                      <option value="">
+                        {ar ? 'اختر مدينة الوجهة' : 'Select destination city'}
+                      </option>
+                      {(selectedDestinationWilaya?.cities ?? []).map((city) => (
+                        <option key={city.nameEn} value={city.nameEn}>
+                          {ar ? city.nameAr : city.nameEn}
+                        </option>
+                      ))}
+                    </select>
+                  ) : field.name === 'city' && section === 'organizers' ? (
+                    <div className="modal-row-2">
+                      <select
+                        aria-label={ar ? 'الولاية' : 'Wilaya'}
                         disabled={saving}
-                        list="destination-cities"
-                        name={field.name}
-                        required
-                      />
-                      <datalist id="destination-cities">
-                        {selectedDestinationWilaya?.cities.map((city) => (
-                          <option key={city.nameEn} value={city.nameEn}>{ar ? city.nameAr : city.nameEn}</option>
+                        onChange={(event) => setOrganizerWilaya(event.target.value)}
+                        value={organizerWilaya}
+                      >
+                        <option value="">
+                          {ar ? 'اختر الولاية' : 'Select wilaya'}
+                        </option>
+                        {catalog.wilayas.map((wilaya) => (
+                          <option key={wilaya.code} value={wilaya.nameEn}>
+                            {wilaya.code} · {ar ? wilaya.nameAr : wilaya.nameEn}
+                          </option>
                         ))}
-                      </datalist>
-                    </>
+                      </select>
+                      <select
+                        defaultValue={
+                          editing ? editValue(editing.item, field.name) : ''
+                        }
+                        disabled={saving || !selectedOrganizerWilaya}
+                        key={`org-${organizerWilaya}`}
+                        name={field.name}
+                      >
+                        <option value="">
+                          {ar ? 'اختر المدينة' : 'Select city'}
+                        </option>
+                        {(selectedOrganizerWilaya?.cities ?? []).map((city) => (
+                          <option key={city.nameEn} value={city.nameEn}>
+                            {ar ? city.nameAr : city.nameEn}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   ) : field.name === 'organizerId' ? (
                     <Select
                       name={field.name}

@@ -14,6 +14,13 @@ type Failure = {
   error: { message: string | string[]; code?: string };
 };
 
+type Wilaya = {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  cities: Array<{ code?: string; nameEn: string; nameAr: string }>;
+};
+
 export function AgencyRegisterForm({ locale }: { locale: Locale }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -30,10 +37,33 @@ export function AgencyRegisterForm({ locale }: { locale: Locale }) {
 
   const [agencyName, setAgencyName] = useState('');
   const [agencyPhone, setAgencyPhone] = useState('');
+  const [agencyWilaya, setAgencyWilaya] = useState('');
   const [agencyCity, setAgencyCity] = useState('');
+  const [wilayas, setWilayas] = useState<Wilaya[]>([]);
   const [ownerFirstName, setOwnerFirstName] = useState('');
   const [ownerLastName, setOwnerLastName] = useState('');
   const [ownerPassword, setOwnerPassword] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${apiUrl}/public/locations`)
+      .then((res) => res.json())
+      .then((payload) => {
+        if (!active) return;
+        const list = (payload?.data?.wilayas ?? payload?.wilayas ?? []) as Wilaya[];
+        setWilayas(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        // Keep selector empty if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiUrl]);
+
+  const selectedWilaya = wilayas.find(
+    (item) => item.nameEn === agencyWilaya || item.nameAr === agencyWilaya,
+  );
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -133,6 +163,7 @@ export function AgencyRegisterForm({ locale }: { locale: Locale }) {
           registrationToken,
           agencyName: agencyName.trim(),
           agencyPhone: cleanPhone,
+          agencyWilaya: agencyWilaya.trim() || undefined,
           agencyCity: agencyCity.trim() || undefined,
           ownerFirstName: ownerFirstName.trim(),
           ownerLastName: ownerLastName.trim(),
@@ -338,28 +369,59 @@ export function AgencyRegisterForm({ locale }: { locale: Locale }) {
                   onChange={(e) => setAgencyName(e.target.value)}
                 />
               </label>
+              <label>
+                {ar ? 'هاتف الوكالة' : 'Agency phone'}
+                <input
+                  type="tel"
+                  dir="ltr"
+                  required
+                  maxLength={10}
+                  placeholder="0555123456"
+                  value={agencyPhone}
+                  onChange={(e) =>
+                    setAgencyPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                  }
+                />
+              </label>
               <div className="modal-row-2">
                 <label>
-                  {ar ? 'هاتف الوكالة' : 'Agency phone'}
-                  <input
-                    type="tel"
-                    dir="ltr"
+                  {ar ? 'الولاية' : 'Wilaya'}
+                  <select
                     required
-                    maxLength={10}
-                    placeholder="0555123456"
-                    value={agencyPhone}
-                    onChange={(e) =>
-                      setAgencyPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
-                    }
-                  />
+                    disabled={submitting || wilayas.length === 0}
+                    value={agencyWilaya}
+                    onChange={(e) => {
+                      setAgencyWilaya(e.target.value);
+                      setAgencyCity('');
+                    }}
+                  >
+                    <option value="">
+                      {ar ? 'اختر الولاية' : 'Select wilaya'}
+                    </option>
+                    {wilayas.map((item) => (
+                      <option key={item.code} value={item.nameEn}>
+                        {item.code} · {ar ? item.nameAr : item.nameEn}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
-                  {ar ? 'المدينة / الولاية' : 'City / Wilaya'}
-                  <input
-                    placeholder={ar ? 'الجزائر' : 'Algiers'}
+                  {ar ? 'المدينة / البلدية' : 'City / Commune'}
+                  <select
+                    required
+                    disabled={submitting || !selectedWilaya}
                     value={agencyCity}
                     onChange={(e) => setAgencyCity(e.target.value)}
-                  />
+                  >
+                    <option value="">
+                      {ar ? 'اختر المدينة' : 'Select city'}
+                    </option>
+                    {(selectedWilaya?.cities ?? []).map((city) => (
+                      <option key={city.code ?? city.nameEn} value={city.nameEn}>
+                        {ar ? city.nameAr : city.nameEn}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
               <div className="modal-row-2">

@@ -105,7 +105,7 @@ export function AgencySettings({ ar }: { ar: boolean }) {
         setWilaya(value.agencyWilaya ?? '');
         setName(value.name ?? '');
         setPhone(value.phone ?? '');
-        setCity(value.city ?? '');
+        setCity(value.agencyCity ?? value.city ?? '');
         setDescription(value.description ?? '');
         setCancellationPolicy(value.cancellationPolicy ?? '');
       }
@@ -130,6 +130,8 @@ export function AgencySettings({ ar }: { ar: boolean }) {
           name: name.trim(),
           phone: phone.trim(),
           city: city.trim(),
+          agencyWilaya: wilaya.trim(),
+          agencyCity: city.trim(),
           description: description.trim(),
           cancellationPolicy: cancellationPolicy.trim(),
         }),
@@ -441,11 +443,36 @@ export function AgencySettings({ ar }: { ar: boolean }) {
                 />
               </label>
               <label className="field-stack">
-                <span>{ar ? 'المدينة' : 'City'}</span>
-                <input
+                <span>{ar ? 'الولاية' : 'Wilaya'}</span>
+                <select
+                  value={wilaya}
+                  onChange={(e) => {
+                    setWilaya(e.target.value);
+                    setCity('');
+                  }}
+                >
+                  <option value="">{ar ? 'اختر الولاية' : 'Select wilaya'}</option>
+                  {wilayas.map((item) => (
+                    <option key={item.code} value={item.nameEn}>
+                      {item.code} · {ar ? item.nameAr : item.nameEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-stack">
+                <span>{ar ? 'المدينة / البلدية' : 'City / Commune'}</span>
+                <select
+                  disabled={!selected}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                />
+                >
+                  <option value="">{ar ? 'اختر المدينة' : 'Select city'}</option>
+                  {(selected?.cities ?? []).map((c) => (
+                    <option key={c.nameEn} value={c.nameEn}>
+                      {ar ? c.nameAr : c.nameEn}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="field-stack">
                 <span>{ar ? 'المعرّف (Slug)' : 'Public handle'}</span>

@@ -153,6 +153,8 @@ export class DashboardService {
       description?: string;
       phone?: string;
       city?: string;
+      agencyWilaya?: string;
+      agencyCity?: string;
       cancellationPolicy?: string;
     },
   ) {
@@ -177,6 +179,12 @@ export class DashboardService {
         ...(input.phone !== undefined ? { phone: cleanPhone ?? null } : {}),
         ...(input.city !== undefined
           ? { city: input.city.trim() || null }
+          : {}),
+        ...(input.agencyWilaya !== undefined
+          ? { agencyWilaya: input.agencyWilaya.trim() || null }
+          : {}),
+        ...(input.agencyCity !== undefined
+          ? { agencyCity: input.agencyCity.trim() || null }
           : {}),
         ...(input.cancellationPolicy !== undefined
           ? { cancellationPolicy: input.cancellationPolicy.trim() || null }

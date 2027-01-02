@@ -35,18 +35,20 @@ if (
   throw new Error('The bundled Algeria location catalog is incomplete.');
 }
 
+const normalizeName = (value: string) => value.replace(/\s+/g, ' ').trim();
+
 // The API is the shared source for the mobile app and dashboard selectors.
 export const algeriaWilayas: AlgeriaWilaya[] = dataset.wilayas
   .map((wilaya) => ({
     code: String(wilaya.wilaya_id).padStart(2, '0'),
-    nameEn: wilaya.wilaya_name_latin,
-    nameAr: wilaya.wilaya_name_arabic,
+    nameEn: normalizeName(wilaya.wilaya_name_latin),
+    nameAr: normalizeName(wilaya.wilaya_name_arabic),
     cities: dataset.communes
       .filter((commune) => commune.wilaya_id === wilaya.wilaya_id)
       .map((commune) => ({
         code: String(commune.commune_id),
-        nameEn: commune.commune_name_latin,
-        nameAr: commune.commune_name_arabic,
+        nameEn: normalizeName(commune.commune_name_latin),
+        nameAr: normalizeName(commune.commune_name_arabic),
       }))
       .sort((a, b) => a.nameEn.localeCompare(b.nameEn, 'en')),
   }))

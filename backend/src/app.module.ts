@@ -15,6 +15,7 @@ import { DashboardService } from './dashboard/dashboard.service.js';
 import { HealthController } from './health/health.controller.js';
 import { MailService } from './mail/mail.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
+import { TicketsService } from './tickets/tickets.service.js';
 import { LocalStorageService } from './uploads/local-storage.service.js';
 
 @Module({
@@ -38,6 +39,7 @@ import { LocalStorageService } from './uploads/local-storage.service.js';
     BookingsService,
     DashboardService,
     CreditService,
+    TicketsService,
     LocalStorageService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],

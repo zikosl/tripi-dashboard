@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -21,13 +22,16 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
 import { CurrentUser, type AuthUser, JwtGuard } from '../common/auth.js';
 import { CreditService } from '../credit/credit.service.js';
+import { TicketsService } from '../tickets/tickets.service.js';
 import { DashboardService } from './dashboard.service.js';
 
 class CreateOrganizerDto {
@@ -219,6 +223,48 @@ class CreditSettingsDto {
   @IsOptional() @IsBoolean() creditExempt?: boolean;
   @IsOptional() @IsBoolean() allowNegativeCredit?: boolean;
 }
+class UpdateAgencyProfileDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(600) description?: string;
+  @IsOptional() @IsString() @MaxLength(30) phone?: string;
+  @IsOptional() @IsString() @MaxLength(80) city?: string;
+  @IsOptional() @IsString() @MaxLength(800) cancellationPolicy?: string;
+}
+class RequestEmailOtpDto {
+  @IsEmail() newEmail!: string;
+}
+class ConfirmEmailOtpDto {
+  @IsEmail() newEmail!: string;
+  @Matches(/^\d{6}$/, { message: 'Code must be 6 digits.' }) code!: string;
+}
+class CreateTicketDto {
+  @IsString() @MinLength(3) @MaxLength(160) subject!: string;
+  @IsOptional()
+  @IsEnum([
+    'ACCOUNT_VALIDATION',
+    'CREDIT_TOP_UP',
+    'TECHNICAL',
+    'BOOKING_ISSUE',
+    'OTHER',
+  ])
+  category?:
+    | 'ACCOUNT_VALIDATION'
+    | 'CREDIT_TOP_UP'
+    | 'TECHNICAL'
+    | 'BOOKING_ISSUE'
+    | 'OTHER';
+  @IsOptional()
+  @IsEnum(['LOW', 'NORMAL', 'HIGH', 'URGENT'])
+  priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  @IsString() @MinLength(3) @MaxLength(4000) message!: string;
+}
+class ReplyTicketDto {
+  @IsString() @MinLength(1) @MaxLength(4000) body!: string;
+}
+class UpdateTicketStatusDto {
+  @IsEnum(['OPEN', 'IN_PROGRESS', 'WAITING_ON_AGENCY', 'RESOLVED', 'CLOSED'])
+  status!: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_AGENCY' | 'RESOLVED' | 'CLOSED';
+}
 
 @Controller('dashboard')
 @UseGuards(JwtGuard)
@@ -226,7 +272,42 @@ export class DashboardController {
   constructor(
     private readonly dashboard: DashboardService,
     private readonly credit: CreditService,
+    private readonly tickets: TicketsService,
   ) {}
+
+  @Get('tickets')
+  listTickets(
+    @CurrentUser() user: AuthUser,
+    @Query('status') status?: string,
+    @Query('category') category?: string,
+    @Query('organizerId') organizerId?: string,
+  ) {
+    return this.tickets.list(user, { status, category, organizerId });
+  }
+  @Post('tickets')
+  createTicket(@CurrentUser() user: AuthUser, @Body() dto: CreateTicketDto) {
+    return this.tickets.create(user, dto);
+  }
+  @Get('tickets/:id')
+  getTicket(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.tickets.get(user, id);
+  }
+  @Post('tickets/:id/messages')
+  replyTicket(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ReplyTicketDto,
+  ) {
+    return this.tickets.reply(user, id, dto);
+  }
+  @Patch('tickets/:id/status')
+  updateTicketStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateTicketStatusDto,
+  ) {
+    return this.tickets.updateStatus(user, id, dto);
+  }
 
   @Get('credit/summary')
   creditSummary(@CurrentUser() user: AuthUser) {
@@ -296,6 +377,28 @@ export class DashboardController {
     @Body() dto: UpdateAgencyLocationDto,
   ) {
     return this.dashboard.updateAgencyLocation(user, dto);
+  }
+  @Patch('organizer/settings/profile')
+  updateAgencyProfile(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateAgencyProfileDto,
+  ) {
+    return this.dashboard.updateAgencyProfile(user, dto);
+  }
+  @Post('organizer/settings/email/request-otp')
+  requestAgencyEmailOtp(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RequestEmailOtpDto,
+    @Headers('accept-language') locale?: string,
+  ) {
+    return this.dashboard.requestAgencyEmailOtp(user, dto.newEmail, locale);
+  }
+  @Post('organizer/settings/email/confirm')
+  confirmAgencyEmailOtp(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ConfirmEmailOtpDto,
+  ) {
+    return this.dashboard.confirmAgencyEmailOtp(user, dto);
   }
   @Post('admin/categories')
   createCategory(

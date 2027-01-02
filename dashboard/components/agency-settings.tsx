@@ -1,8 +1,18 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
-import { IoCheckmarkCircleOutline, IoLocationOutline } from 'react-icons/io5';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  LifeBuoy,
+  Mail,
+  MapPin,
+  UserCog,
+} from 'lucide-react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { LocationMapPicker } from './location-map-picker';
+import { ProfileSettingsPanel } from './profile-settings-panel';
 import { EmptyState, LoadingState, PageHeader } from './ui/dashboard-ui';
 
 type Wilaya = {
@@ -11,7 +21,18 @@ type Wilaya = {
   nameAr: string;
   cities: Array<{ nameEn: string; nameAr: string }>;
 };
+
 type Agency = {
+  id?: string;
+  name?: string;
+  slug?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  description?: string;
+  cancellationPolicy?: string;
+  status?: 'PENDING' | 'APPROVED' | 'SUSPENDED' | 'REJECTED';
+  isVerified?: boolean;
   creditBalance?: string;
   creditPerValidatedSeat?: string;
   creditExempt?: boolean;
@@ -28,39 +49,172 @@ type Agency = {
   maxTravelersPerBooking?: number;
 };
 
+type Tab = 'agency' | 'location' | 'profile';
+
 export function AgencySettings({ ar }: { ar: boolean }) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
+  const locale = ar ? 'ar' : 'en';
+  const [tab, setTab] = useState<Tab>('agency');
   const [agency, setAgency] = useState<Agency>();
   const [wilayas, setWilayas] = useState<Wilaya[]>([]);
   const [wilaya, setWilaya] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string>();
+
+  // Agency profile form
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('');
+  const [description, setDescription] = useState('');
+  const [cancellationPolicy, setCancellationPolicy] = useState('');
+  const [infoSaving, setInfoSaving] = useState(false);
+  const [infoMsg, setInfoMsg] = useState<string>();
+  const [infoErr, setInfoErr] = useState<string>();
+
+  // Agency contact email OTP change
+  const [newAgencyEmail, setNewAgencyEmail] = useState('');
+  const [agencyEmailStep, setAgencyEmailStep] = useState<'idle' | 'verify'>('idle');
+  const [agencyOtpCode, setAgencyOtpCode] = useState('');
+  const [agencyEmailBusy, setAgencyEmailBusy] = useState(false);
+  const [agencyEmailMsg, setAgencyEmailMsg] = useState<string>();
+  const [agencyEmailErr, setAgencyEmailErr] = useState<string>();
+
+  // Location form
+  const [locSaving, setLocSaving] = useState(false);
+  const [locSaved, setLocSaved] = useState(false);
+  const [locErr, setLocErr] = useState<string>();
+
   const selected = wilayas.find(
     (item) => item.nameEn === wilaya || item.nameAr === wilaya,
   );
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     const token = sessionStorage.getItem('tripi.accessToken');
-    Promise.all([
-      fetch(`${apiUrl}/public/locations`).then((response) => response.json()),
-      fetch(`${apiUrl}/dashboard/organizer/settings`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      }).then((response) => response.json()),
-    ]).then(([locations, settings]) => {
-      setWilayas(locations.data?.wilayas ?? locations.wilayas ?? []);
-      const value = settings.data?.items?.[0] ?? settings.items?.[0];
-      setAgency(value);
-      setWilaya(value?.agencyWilaya ?? '');
-    }).catch((cause) => setError(cause instanceof Error ? cause.message : 'Request failed'));
+    try {
+      const [locationsRes, settingsRes] = await Promise.all([
+        fetch(`${apiUrl}/public/locations`).then((r) => r.json()),
+        fetch(`${apiUrl}/dashboard/organizer/settings`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        }).then((r) => r.json()),
+      ]);
+      setWilayas(locationsRes.data?.wilayas ?? locationsRes.wilayas ?? []);
+      const value = (settingsRes.data?.items?.[0] ??
+        settingsRes.items?.[0]) as Agency | undefined;
+      if (value) {
+        setAgency(value);
+        setWilaya(value.agencyWilaya ?? '');
+        setName(value.name ?? '');
+        setPhone(value.phone ?? '');
+        setCity(value.city ?? '');
+        setDescription(value.description ?? '');
+        setCancellationPolicy(value.cancellationPolicy ?? '');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Request failed');
+    }
   }, [apiUrl]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function saveAgencyInfo(event: FormEvent) {
     event.preventDefault();
-    setSaving(true);
-    setSaved(false);
-    setError(undefined);
+    setInfoSaving(true);
+    setInfoMsg(undefined);
+    setInfoErr(undefined);
+    try {
+      await authed(`${apiUrl}/dashboard/organizer/settings/profile`, locale, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          city: city.trim(),
+          description: description.trim(),
+          cancellationPolicy: cancellationPolicy.trim(),
+        }),
+      });
+      await load();
+      setInfoMsg(
+        ar ? 'تم حفظ معلومات الوكالة بنجاح.' : 'Agency information saved.',
+      );
+    } catch (cause) {
+      setInfoErr(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setInfoSaving(false);
+    }
+  }
+
+  async function requestAgencyEmailOtp(event: FormEvent) {
+    event.preventDefault();
+    if (!newAgencyEmail.trim()) return;
+    setAgencyEmailBusy(true);
+    setAgencyEmailErr(undefined);
+    setAgencyEmailMsg(undefined);
+    try {
+      await authed(
+        `${apiUrl}/dashboard/organizer/settings/email/request-otp`,
+        locale,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            newEmail: newAgencyEmail.trim().toLowerCase(),
+          }),
+        },
+      );
+      setAgencyEmailStep('verify');
+      setAgencyOtpCode('');
+      setAgencyEmailMsg(
+        ar
+          ? `تم إرسال رمز التحقق إلى ${newAgencyEmail.trim()}`
+          : `Verification code sent to ${newAgencyEmail.trim()}`,
+      );
+    } catch (cause) {
+      setAgencyEmailErr(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setAgencyEmailBusy(false);
+    }
+  }
+
+  async function confirmAgencyEmailOtp(event: FormEvent) {
+    event.preventDefault();
+    if (agencyOtpCode.length !== 6) return;
+    setAgencyEmailBusy(true);
+    setAgencyEmailErr(undefined);
+    setAgencyEmailMsg(undefined);
+    try {
+      await authed(
+        `${apiUrl}/dashboard/organizer/settings/email/confirm`,
+        locale,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            newEmail: newAgencyEmail.trim().toLowerCase(),
+            code: agencyOtpCode.trim(),
+          }),
+        },
+      );
+      setNewAgencyEmail('');
+      setAgencyOtpCode('');
+      setAgencyEmailStep('idle');
+      await load();
+      setAgencyEmailMsg(
+        ar
+          ? 'تم تأكيد وتحديث البريد الرسمي للوكالة.'
+          : 'Agency contact email verified and updated.',
+      );
+    } catch (cause) {
+      setAgencyEmailErr(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setAgencyEmailBusy(false);
+    }
+  }
+
+  async function saveLocation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocSaving(true);
+    setLocSaved(false);
+    setLocErr(undefined);
     const body: Record<string, unknown> = Object.fromEntries(
       new FormData(event.currentTarget),
     );
@@ -68,76 +222,136 @@ export function AgencySettings({ ar }: { ar: boolean }) {
     body.agencyLongitude = Number(body.agencyLongitude);
     body.reservationDecisionHours = Number(body.reservationDecisionHours);
     body.maxTravelersPerBooking = Number(body.maxTravelersPerBooking);
-    const token = sessionStorage.getItem('tripi.accessToken');
-    const response = await fetch(
-      `${apiUrl}/dashboard/organizer/settings/location`,
-      {
+    try {
+      await authed(`${apiUrl}/dashboard/organizer/settings/location`, locale, {
         method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify(body),
-      },
-    );
-    if (!response.ok) {
-      setSaving(false);
-      setError(ar ? 'تعذر حفظ إعدادات الوكالة.' : 'Could not save agency settings.');
-      return;
+      });
+      setLocSaved(true);
+      await load();
+    } catch (cause) {
+      setLocErr(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLocSaving(false);
     }
-    setSaving(false);
-    setSaved(true);
   }
 
-  if (error && !agency) return <EmptyState error title={ar ? 'تعذر تحميل الإعدادات' : 'Could not load settings'} description={error} />;
-  if (!agency) return <LoadingState label={ar ? 'جارٍ تحميل إعدادات الوكالة…' : 'Loading agency settings…'} />;
+  if (error && !agency) {
+    return (
+      <EmptyState
+        error
+        title={ar ? 'تعذر تحميل الإعدادات' : 'Could not load settings'}
+        description={error}
+      />
+    );
+  }
+  if (!agency) {
+    return (
+      <LoadingState
+        label={ar ? 'جارٍ تحميل إعدادات الوكالة…' : 'Loading agency settings…'}
+      />
+    );
+  }
+
+  const isApproved = agency.status === 'APPROVED';
 
   return (
-    <>
+    <div className="credit-workspace">
       <PageHeader
-        eyebrow="Tripi Organizer"
-        title={ar ? 'موقع الوكالة' : 'Agency location'}
-        description={ar ? 'سيتم اقتراح هذا الموقع تلقائيًا كنقطة انطلاق عند إنشاء رحلة.' : 'This location will be suggested automatically when creating a trip.'}
+        eyebrow={ar ? 'الإعدادات والملف' : 'Settings & profile'}
+        title={ar ? 'إعدادات الوكالة والحساب' : 'Agency & profile settings'}
+        description={
+          ar
+            ? 'عدّل معلومات الوكالة، موقع الانطلاق الافتراضي، وبيانات حسابك الشخصي مع حماية البريد برمز OTP.'
+            : 'Manage agency information, default departure point, and your personal profile with OTP-protected email updates.'
+        }
+        action={
+          <Link className="secondary-action" href={`/${locale}/organizer/support`}>
+            <LifeBuoy size={15} />
+            <span>{ar ? 'التواصل مع الإدارة' : 'Contact admin'}</span>
+          </Link>
+        }
       />
-      <section className="card" style={{ marginBottom: 16 }}>
+
+      {!isApproved && (
+        <div className="credit-alert warning" role="alert">
+          <AlertCircle size={20} />
+          <div style={{ flex: 1 }}>
+            <strong>
+              {ar
+                ? 'حساب الوكالة بانتظار التفعيل من طرف الإدارة'
+                : 'Agency account pending admin validation'}
+            </strong>
+            <p>
+              {ar
+                ? 'يمكنك إكمال معلومات وكالتك والتواصل مع الإدارة عبر التذاكر. يُسمح بإنشاء ونشر الرحلات فقط بعد اعتماد الحساب.'
+                : 'Complete your agency details below or open a support ticket. Creating and publishing trips is unlocked once an admin validates your account.'}
+            </p>
+          </div>
+          <Link
+            className="row-action"
+            href={`/${locale}/organizer/support`}
+          >
+            {ar ? 'فتح تذكرة' : 'Open ticket'}
+          </Link>
+        </div>
+      )}
+
+      {/* Agency Credit Summary */}
+      <section className="card">
         <div className="panel-head" style={{ marginBottom: 10 }}>
           <div>
-            <h2>{ar ? 'رصيد الوكالة' : 'Agency credit'}</h2>
+            <h2>{ar ? 'حالة الحساب والرصيد' : 'Account & credit status'}</h2>
             <p className="muted">
               {agency.creditExempt
                 ? ar
                   ? 'الوكالة تعمل بالوضع المجاني بدون خصم رصيد.'
-                  : 'Your agency is in free mode (no credit deducted).'
+                  : 'Your agency operates in free mode (no credit deducted).'
                 : agency.allowNegativeCredit
                   ? ar
                     ? 'مسموح بالعمل برصيد سالب.'
-                    : 'Negative balance is enabled for your agency.'
+                    : 'Negative credit balance is enabled.'
                   : ar
-                    ? 'يُخصم الرصيد تلقائيًا عند تأكيد كل مشارك.'
+                    ? 'يُخصم الرصيد تلقائيًا عند تأكيد كل مقعد.'
                     : 'Credit is deducted per validated seat.'}
             </p>
           </div>
-          <span
-            className={`badge status-badge ${
-              agency.canAcceptBookings ? 'status-active' : 'status-suspended'
-            }`}
-          >
-            {agency.canAcceptBookings
-              ? ar
-                ? 'مفتوح للحجز'
-                : 'Accepting bookings'
-              : ar
-                ? 'متوقف (أضف رصيد)'
-                : 'Blocked (no credit)'}
-          </span>
+          <div className="row-actions">
+            <span
+              className={`badge status-badge ${
+                isApproved ? 'status-approved' : 'status-pending'
+              }`}
+            >
+              {isApproved
+                ? ar
+                  ? 'حساب مفعّل'
+                  : 'Validated agency'
+                : ar
+                  ? 'قيد المراجعة'
+                  : 'Pending validation'}
+            </span>
+            <span
+              className={`badge status-badge ${
+                agency.canAcceptBookings ? 'status-active' : 'status-suspended'
+              }`}
+            >
+              {agency.canAcceptBookings
+                ? ar
+                  ? 'مفتوح للحجز'
+                  : 'Accepting bookings'
+                : ar
+                  ? 'متوقف (أضف رصيد)'
+                  : 'Blocked (no credit)'}
+            </span>
+          </div>
         </div>
         <div className="agency-metrics">
           <div className="card" style={{ padding: 14 }}>
             <span>{ar ? 'الرصيد الحالي' : 'Current balance'}</span>
             <strong className="ltr-data">
-              {new Intl.NumberFormat('fr-DZ', { maximumFractionDigits: 2 }).format(
-                Number(agency.creditBalance ?? 0),
-              )}{' '}
+              {new Intl.NumberFormat('fr-DZ', {
+                maximumFractionDigits: 2,
+              }).format(Number(agency.creditBalance ?? 0))}{' '}
               DZD
             </strong>
           </div>
@@ -148,107 +362,411 @@ export function AgencySettings({ ar }: { ar: boolean }) {
                 ? ar
                   ? 'مجاني'
                   : 'Free'
-                : `${new Intl.NumberFormat('fr-DZ', { maximumFractionDigits: 2 }).format(
-                    Number(agency.creditPerValidatedSeat ?? 0),
-                  )} DZD`}
+                : `${new Intl.NumberFormat('fr-DZ', {
+                    maximumFractionDigits: 2,
+                  }).format(Number(agency.creditPerValidatedSeat ?? 0))} DZD`}
             </strong>
           </div>
         </div>
       </section>
-      <form
-        className="card settings-form"
-        onSubmit={(event) => void save(event)}
-      >
-        <div className="settings-heading">
-          <IoLocationOutline />
-          <div>
-            <h2>{ar ? 'العنوان الافتراضي' : 'Default departure address'}</h2>
-            <p className="muted">
-              {ar
-                ? 'يمكن تغييره لكل رحلة.'
-                : 'It can be changed for each trip.'}
-            </p>
+
+      <nav className="agency-tabs" aria-label={ar ? 'أقسام الإعدادات' : 'Settings tabs'}>
+        <button
+          type="button"
+          className={tab === 'agency' ? 'active' : ''}
+          onClick={() => setTab('agency')}
+        >
+          <Building2 size={15} />
+          <span>{ar ? 'معلومات الوكالة' : 'Agency info'}</span>
+        </button>
+        <button
+          type="button"
+          className={tab === 'location' ? 'active' : ''}
+          onClick={() => setTab('location')}
+        >
+          <MapPin size={15} />
+          <span>{ar ? 'موقع الانطلاق وقواعد الحجز' : 'Location & booking rules'}</span>
+        </button>
+        <button
+          type="button"
+          className={tab === 'profile' ? 'active' : ''}
+          onClick={() => setTab('profile')}
+        >
+          <UserCog size={15} />
+          <span>{ar ? 'حسابي والأمان' : 'My profile & security'}</span>
+        </button>
+      </nav>
+
+      {tab === 'agency' && (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <form
+            className="card settings-form"
+            onSubmit={(e) => void saveAgencyInfo(e)}
+          >
+            <div className="settings-heading">
+              <Building2 size={18} />
+              <div>
+                <h2>{ar ? 'البيانات العامة للوكالة' : 'General agency profile'}</h2>
+                <p className="muted">
+                  {ar
+                    ? 'تظهر هذه المعلومات للعملاء ولإدارة المنصة عند مراجعة وتفعيل وكالتك.'
+                    : 'Shown to travelers and used by platform admins when validating your business.'}
+                </p>
+              </div>
+            </div>
+
+            {infoMsg && <div className="notice">{infoMsg}</div>}
+            {infoErr && <p className="form-error">{infoErr}</p>}
+
+            <div className="settings-grid">
+              <label className="field-stack">
+                <span>{ar ? 'اسم الوكالة' : 'Agency name'}</span>
+                <input
+                  required
+                  minLength={2}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label className="field-stack">
+                <span>{ar ? 'هاتف التواصل' : 'Contact phone'}</span>
+                <input
+                  dir="ltr"
+                  placeholder="0555123456"
+                  maxLength={10}
+                  value={phone}
+                  onChange={(e) =>
+                    setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                  }
+                />
+              </label>
+              <label className="field-stack">
+                <span>{ar ? 'المدينة' : 'City'}</span>
+                <input
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                />
+              </label>
+              <label className="field-stack">
+                <span>{ar ? 'المعرّف (Slug)' : 'Public handle'}</span>
+                <input dir="ltr" disabled value={`@${agency.slug ?? ''}`} />
+              </label>
+              <label className="field-stack full-field">
+                <span>{ar ? 'نبذة عن الوكالة' : 'Agency description'}</span>
+                <textarea
+                  rows={3}
+                  placeholder={
+                    ar
+                      ? 'عرّف بوكالتك وخبراتك ورقم السجل التجاري إن وجد…'
+                      : 'Describe your travel agency, specialties, and business registration details…'
+                  }
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </label>
+              <label className="field-stack full-field">
+                <span>{ar ? 'سياسة الإلغاء' : 'Cancellation policy'}</span>
+                <textarea
+                  rows={3}
+                  value={cancellationPolicy}
+                  onChange={(e) => setCancellationPolicy(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div>
+              <button
+                className="primary-action"
+                disabled={infoSaving}
+                type="submit"
+              >
+                {infoSaving
+                  ? ar
+                    ? 'جارٍ الحفظ…'
+                    : 'Saving…'
+                  : ar
+                    ? 'حفظ معلومات الوكالة'
+                    : 'Save agency info'}
+              </button>
+            </div>
+          </form>
+
+          {/* Agency Official Email with Mandatory OTP */}
+          <div className="card settings-form">
+            <div className="settings-heading">
+              <Mail size={18} />
+              <div>
+                <h2>
+                  {ar
+                    ? 'البريد الرسمي للوكالة (يتطلب رمز OTP)'
+                    : 'Agency contact email (OTP required)'}
+                </h2>
+                <p className="muted">
+                  {ar
+                    ? `البريد الحالي: ${agency.email ?? '—'}`
+                    : `Current agency email: ${agency.email ?? '—'}`}
+                </p>
+              </div>
+            </div>
+
+            {agencyEmailMsg && <div className="notice">{agencyEmailMsg}</div>}
+            {agencyEmailErr && <p className="form-error">{agencyEmailErr}</p>}
+
+            {agencyEmailStep === 'idle' ? (
+              <form
+                className="settings-grid"
+                onSubmit={(e) => void requestAgencyEmailOtp(e)}
+              >
+                <label className="field-stack">
+                  <span>{ar ? 'بريد الوكالة الجديد' : 'New agency email'}</span>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    required
+                    placeholder="contact@agency.dz"
+                    value={newAgencyEmail}
+                    onChange={(e) => setNewAgencyEmail(e.target.value)}
+                  />
+                </label>
+                <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                  <button
+                    className="primary-action"
+                    disabled={agencyEmailBusy || !newAgencyEmail.trim()}
+                    type="submit"
+                  >
+                    {agencyEmailBusy
+                      ? ar
+                        ? 'جارٍ الإرسال…'
+                        : 'Sending OTP…'
+                      : ar
+                        ? 'إرسال رمز التحقق (OTP)'
+                        : 'Send verification OTP'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form
+                className="settings-grid"
+                onSubmit={(e) => void confirmAgencyEmailOtp(e)}
+              >
+                <label className="field-stack">
+                  <span>
+                    {ar
+                      ? `أدخل الرمز المرسل إلى ${newAgencyEmail}`
+                      : `6-digit OTP sent to ${newAgencyEmail}`}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    maxLength={6}
+                    required
+                    placeholder="000000"
+                    value={agencyOtpCode}
+                    onChange={(e) =>
+                      setAgencyOtpCode(
+                        e.target.value.replace(/\D/g, '').slice(0, 6),
+                      )
+                    }
+                  />
+                </label>
+                <div
+                  className="row-actions"
+                  style={{ alignItems: 'flex-end', paddingBottom: 2 }}
+                >
+                  <button
+                    className="primary-action"
+                    disabled={agencyEmailBusy || agencyOtpCode.length !== 6}
+                    type="submit"
+                  >
+                    {agencyEmailBusy
+                      ? ar
+                        ? 'جارٍ التأكيد…'
+                        : 'Verifying…'
+                      : ar
+                        ? 'تأكيد وتحديث البريد'
+                        : 'Verify & update email'}
+                  </button>
+                  <button
+                    className="secondary-action"
+                    type="button"
+                    onClick={() => {
+                      setAgencyEmailStep('idle');
+                      setAgencyOtpCode('');
+                    }}
+                  >
+                    {ar ? 'إلغاء' : 'Cancel'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
-        <div className="settings-grid">
-          <label>
-            {ar ? 'الولاية' : 'Wilaya'}
-            <select
-              name="agencyWilaya"
-              required
-              value={wilaya}
-              onChange={(event) => setWilaya(event.target.value)}
-            >
-              <option value="">{ar ? 'اختر الولاية' : 'Select wilaya'}</option>
-              {wilayas.map((item) => (
-                <option key={item.code} value={item.nameEn}>
-                  {ar ? item.nameAr : item.nameEn}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {ar ? 'المدينة / البلدية' : 'City / commune'}
-            <input
-              defaultValue={agency?.agencyCity}
-              list="agency-cities"
-              name="agencyCity"
-              required
-            />
-            <datalist id="agency-cities">
-              {selected?.cities.map((city) => (
-                <option
-                  key={city.nameEn}
-                  value={ar ? city.nameAr : city.nameEn}
-                />
-              ))}
-            </datalist>
-          </label>
-          <label className="full-field">
-            {ar ? 'العنوان' : 'Address'}
-            <input
-              defaultValue={agency?.agencyAddress}
-              name="agencyAddress"
-              placeholder={
-                ar
-                  ? 'اسم الشارع أو نقطة معروفة'
-                  : 'Street or recognizable landmark'
-              }
-              required
-            />
-          </label>
-          <label>
-            {ar ? 'مهلة قبول الحجز (ساعة)' : 'Reservation decision time (hours)'}
-            <input defaultValue={agency?.reservationDecisionHours ?? 48} min="1" max="168" name="reservationDecisionHours" required type="number" />
-          </label>
-          <label>
-            {ar ? 'أقصى عدد مسافرين في الحجز' : 'Maximum travelers per booking'}
-            <input defaultValue={agency?.maxTravelersPerBooking ?? 10} min="1" max="20" name="maxTravelersPerBooking" required type="number" />
-          </label>
-        </div>
-        <LocationMapPicker
+      )}
+
+      {tab === 'location' && (
+        <form
+          className="card settings-form"
+          onSubmit={(event) => void saveLocation(event)}
+        >
+          <div className="settings-heading">
+            <MapPin size={18} />
+            <div>
+              <h2>
+                {ar
+                  ? 'موقع الانطلاق الافتراضي وقواعد الحجز'
+                  : 'Default departure address & booking rules'}
+              </h2>
+              <p className="muted">
+                {ar
+                  ? 'يُقترح هذا الموقع تلقائيًا عند إنشاء رحلة جديدة ويمكن تخصيصه لكل رحلة.'
+                  : 'Suggested automatically when creating trips and customizable per trip.'}
+              </p>
+            </div>
+          </div>
+
+          {locSaved && (
+            <div className="notice">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <CheckCircle2 size={16} />
+                {ar ? 'تم حفظ إعدادات الموقع.' : 'Location settings saved.'}
+              </span>
+            </div>
+          )}
+          {locErr && <p className="form-error">{locErr}</p>}
+
+          <div className="settings-grid">
+            <label className="field-stack">
+              <span>{ar ? 'الولاية' : 'Wilaya'}</span>
+              <select
+                name="agencyWilaya"
+                required
+                value={wilaya}
+                onChange={(event) => setWilaya(event.target.value)}
+              >
+                <option value="">{ar ? 'اختر الولاية' : 'Select wilaya'}</option>
+                {wilayas.map((item) => (
+                  <option key={item.code} value={item.nameEn}>
+                    {ar ? item.nameAr : item.nameEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-stack">
+              <span>{ar ? 'المدينة / البلدية' : 'City / Commune'}</span>
+              <select
+                name="agencyCity"
+                required
+                defaultValue={agency.agencyCity ?? ''}
+                key={wilaya}
+              >
+                <option value="">{ar ? 'اختر المدينة' : 'Select city'}</option>
+                {(selected?.cities ?? []).map((c) => (
+                  <option key={c.nameEn} value={c.nameEn}>
+                    {ar ? c.nameAr : c.nameEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-stack full-field">
+              <span>{ar ? 'العنوان الكامل' : 'Street address'}</span>
+              <input
+                name="agencyAddress"
+                required
+                defaultValue={agency.agencyAddress ?? ''}
+              />
+            </label>
+            <label className="field-stack">
+              <span>
+                {ar
+                  ? 'مهلة تأكيد الحجز (بالساعات)'
+                  : 'Reservation decision window (hours)'}
+              </span>
+              <input
+                name="reservationDecisionHours"
+                type="number"
+                min={1}
+                max={168}
+                defaultValue={agency.reservationDecisionHours ?? 48}
+              />
+            </label>
+            <label className="field-stack">
+              <span>
+                {ar
+                  ? 'الحد الأقصى للمقاعد في الحجز الواحد'
+                  : 'Max seats per booking'}
+              </span>
+              <input
+                name="maxTravelersPerBooking"
+                type="number"
+                min={1}
+                max={20}
+                defaultValue={agency.maxTravelersPerBooking ?? 10}
+              />
+            </label>
+          </div>
+
+          <LocationMapPicker
             ar={ar}
+            defaultLatitude={
+              agency.agencyLatitude ? Number(agency.agencyLatitude) : undefined
+            }
+            defaultLongitude={
+              agency.agencyLongitude ? Number(agency.agencyLongitude) : undefined
+            }
             latitudeName="agencyLatitude"
             longitudeName="agencyLongitude"
-            defaultLatitude={Number(agency.agencyLatitude) || undefined}
-            defaultLongitude={Number(agency.agencyLongitude) || undefined}
-        />
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="settings-save" disabled={saving} type="submit">
-          {saved && <IoCheckmarkCircleOutline />}
-          {saving
-            ? ar
-              ? 'جارٍ الحفظ…'
-              : 'Saving…'
-            : saved
-              ? ar
-                ? 'تم الحفظ'
-                : 'Saved'
-              : ar
-                ? 'حفظ الموقع'
-                : 'Save location'}
-        </button>
-      </form>
-    </>
+          />
+
+          <div>
+            <button
+              className="primary-action"
+              disabled={locSaving}
+              type="submit"
+            >
+              {locSaving
+                ? ar
+                  ? 'جارٍ الحفظ…'
+                  : 'Saving…'
+                : ar
+                  ? 'حفظ الموقع والقواعد'
+                  : 'Save location & rules'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {tab === 'profile' && <ProfileSettingsPanel ar={ar} />}
+    </div>
   );
+}
+
+async function authed<T = unknown>(
+  url: string,
+  locale: string,
+  init?: RequestInit,
+): Promise<T> {
+  const token = sessionStorage.getItem('tripi.accessToken');
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Accept-Language': locale,
+      ...init?.headers,
+    },
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    data?: T;
+    error?: { message?: string | string[] };
+    message?: string;
+  };
+  if (!res.ok) {
+    throw new Error(
+      Array.isArray(payload.error?.message)
+        ? payload.error.message.join(' ')
+        : (payload.error?.message ?? payload.message ?? 'Request failed.'),
+    );
+  }
+  return payload.data ?? (payload as T);
 }

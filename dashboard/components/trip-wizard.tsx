@@ -14,7 +14,7 @@ import {
 import { LocationMapPicker } from './location-map-picker';
 import { SelectField, TextAreaField, TextField } from './ui/form-controls';
 import { DatePickerField, TimePickerField } from './ui/schedule-controls';
-import { LoadingState, PageHeader } from './ui/dashboard-ui';
+import { EmptyState, LoadingState, PageHeader } from './ui/dashboard-ui';
 
 type Item = Record<string, unknown>;
 type Wilaya = {
@@ -152,6 +152,40 @@ export function TripWizard({
   }
 
   if (loading) return <LoadingState label={ar ? 'جارٍ تحميل الرحلة…' : 'Loading trip…'} />;
+  if (role === 'organizer' && agency && agency.status && agency.status !== 'APPROVED') {
+    return (
+      <EmptyState
+        title={
+          ar
+            ? 'حساب الوكالة بانتظار التفعيل من الإدارة'
+            : 'Agency validation required to create trips'
+        }
+        description={
+          ar
+            ? 'يُسمح بإنشاء ونشر الرحلات للحسابات المفعّلة فقط. أكمل معلومات وكالتك أو تواصل مع الإدارة عبر نظام التذاكر.'
+            : 'Only admin-validated agency accounts can create and publish trips. Complete your agency info or contact admin via Support Tickets.'
+        }
+        action={
+          <div className="row-actions">
+            <button
+              className="secondary-action"
+              type="button"
+              onClick={() => router.push(`/${locale}/organizer/settings`)}
+            >
+              {ar ? 'إعدادات الوكالة' : 'Agency settings'}
+            </button>
+            <button
+              className="primary-action"
+              type="button"
+              onClick={() => router.push(`/${locale}/organizer/support`)}
+            >
+              {ar ? 'التواصل مع الإدارة' : 'Contact admin'}
+            </button>
+          </div>
+        }
+      />
+    );
+  }
 
   return (
     <>

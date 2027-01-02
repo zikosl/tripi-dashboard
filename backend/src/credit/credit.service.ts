@@ -218,6 +218,7 @@ export class CreditService {
         select: {
           id: true,
           name: true,
+          status: true,
           isVerified: true,
           creditBalance: true,
           creditPerValidatedSeat: true,

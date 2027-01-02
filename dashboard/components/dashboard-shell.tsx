@@ -8,6 +8,7 @@ import {
   Compass,
   Globe,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
@@ -24,6 +25,7 @@ import { PwaInstallButton } from './shell/pwa-install-button';
 type Role = 'admin' | 'organizer';
 
 type CreditSnippet = {
+  status?: string;
   creditBalance: string;
   creditExempt: boolean;
   allowNegativeCredit: boolean;
@@ -38,12 +40,15 @@ const navigation = {
     { path: 'bookings', ar: 'الحجوزات', en: 'Bookings', Icon: CalendarCheck2 },
     { path: 'organizers', ar: 'الوكالات', en: 'Agencies', Icon: Building2 },
     { path: 'finance', ar: 'رصيد الوكالات', en: 'Credits', Icon: Wallet },
+    { path: 'support', ar: 'تذاكر الدعم', en: 'Support', Icon: LifeBuoy },
+    { path: 'settings', ar: 'حسابي', en: 'Profile', Icon: Settings },
   ],
   organizer: [
     { path: '', ar: 'نظرة عامة', en: 'Overview', Icon: LayoutDashboard },
     { path: 'trips', ar: 'رحلاتي', en: 'Trips', Icon: Compass },
     { path: 'bookings', ar: 'الحجوزات', en: 'Bookings', Icon: CalendarCheck2 },
     { path: 'finance', ar: 'رصيدي', en: 'My credit', Icon: Wallet },
+    { path: 'support', ar: 'الدعم', en: 'Support', Icon: LifeBuoy },
     { path: 'settings', ar: 'الإعدادات', en: 'Settings', Icon: Settings },
   ],
 } as const;

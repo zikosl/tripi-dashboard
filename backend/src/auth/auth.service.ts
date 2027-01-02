@@ -6,7 +6,12 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { Request } from 'express';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -40,7 +45,9 @@ export class AuthService {
     const localPhone = input.phone.replace(/\D/g, '');
     const normalizedPhone = `+213${localPhone.slice(1)}`;
     if (await this.db.user.findFirst({ where: { normalizedPhone } })) {
-      throw new ConflictException('An account with this phone number already exists.');
+      throw new ConflictException(
+        'An account with this phone number already exists.',
+      );
     }
     const user = await this.db.user.create({
       data: {
@@ -74,7 +81,7 @@ export class AuthService {
     return this.createSession(user, request);
   }
 
-  async requestOtp(email: string, localeHeader?: string) {
+  async issueOtp(email: string, localeHeader?: string) {
     const normalizedEmail = email.trim().toLowerCase();
     const recent = await this.db.emailOtp.findFirst({
       where: {
@@ -92,7 +99,6 @@ export class AuthService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.hashOtp(normalizedEmail, code);
 
-    // Invalidate any previous unused codes for this email.
     await this.db.emailOtp.updateMany({
       where: { normalizedEmail, consumedAt: null },
       data: { consumedAt: new Date() },
@@ -114,8 +120,8 @@ export class AuthService {
     return { sent: true, expiresInSeconds: OTP_TTL_MS / 1000 };
   }
 
-  async verifyOtp(input: { email: string; code: string }, request: Request) {
-    const normalizedEmail = input.email.trim().toLowerCase();
+  async consumeOtp(email: string, code: string) {
+    const normalizedEmail = email.trim().toLowerCase();
     const otp = await this.db.emailOtp.findFirst({
       where: {
         normalizedEmail,
@@ -131,7 +137,7 @@ export class AuthService {
 
     const expected = Buffer.from(otp.codeHash, 'hex');
     const actual = Buffer.from(
-      this.hashOtp(normalizedEmail, input.code.trim()),
+      this.hashOtp(normalizedEmail, code.trim()),
       'hex',
     );
     const valid =
@@ -149,6 +155,16 @@ export class AuthService {
       where: { id: otp.id },
       data: { consumedAt: new Date() },
     });
+
+    return normalizedEmail;
+  }
+
+  async requestOtp(email: string, localeHeader?: string) {
+    return this.issueOtp(email, localeHeader);
+  }
+
+  async verifyOtp(input: { email: string; code: string }, request: Request) {
+    const normalizedEmail = await this.consumeOtp(input.email, input.code);
 
     const user = await this.db.user.findUnique({ where: { normalizedEmail } });
     if (user) {
@@ -187,7 +203,9 @@ export class AuthService {
         secret: process.env.JWT_ACCESS_SECRET,
       });
     } catch {
-      throw new UnauthorizedException('Verification session expired. Please try again.');
+      throw new UnauthorizedException(
+        'Verification session expired. Please try again.',
+      );
     }
     if (claims.purpose !== 'otp_onboarding' || !claims.email) {
       throw new UnauthorizedException('Invalid onboarding token.');
@@ -203,14 +221,20 @@ export class AuthService {
 
     const localPhone = input.phone.replace(/\D/g, '');
     if (!/^0[567]\d{8}$/.test(localPhone)) {
-      throw new BadRequestException('Phone must be a valid Algerian mobile number.');
+      throw new BadRequestException(
+        'Phone must be a valid Algerian mobile number.',
+      );
     }
     const normalizedPhone = `+213${localPhone.slice(1)}`;
     if (await this.db.user.findFirst({ where: { normalizedPhone } })) {
-      throw new ConflictException('An account with this phone number already exists.');
+      throw new ConflictException(
+        'An account with this phone number already exists.',
+      );
     }
 
-    const existing = await this.db.user.findUnique({ where: { normalizedEmail } });
+    const existing = await this.db.user.findUnique({
+      where: { normalizedEmail },
+    });
     if (existing) {
       const tokens = await this.createSession(existing, request);
       return { ...tokens, hasPhone: Boolean(existing.phone) };
@@ -235,6 +259,260 @@ export class AuthService {
 
     const tokens = await this.createSession(user, request);
     return { ...tokens, hasPhone: Boolean(user.phone) };
+  }
+
+  // === Agency Self-Registration with Mandatory Email OTP ===
+  async requestAgencyRegistrationOtp(email: string, localeHeader?: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = await this.db.user.findUnique({
+      where: { normalizedEmail },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'An account with this email already exists. Please sign in instead.',
+      );
+    }
+    return this.issueOtp(email, localeHeader);
+  }
+
+  async verifyAgencyRegistrationOtp(input: { email: string; code: string }) {
+    const normalizedEmail = await this.consumeOtp(input.email, input.code);
+    const existing = await this.db.user.findUnique({
+      where: { normalizedEmail },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'An account with this email already exists. Please sign in instead.',
+      );
+    }
+    const registrationToken = await this.jwt.signAsync(
+      { email: normalizedEmail, purpose: 'agency_registration' },
+      { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '20m' },
+    );
+    return { verified: true, registrationToken };
+  }
+
+  async completeAgencyRegistration(
+    input: {
+      registrationToken: string;
+      agencyName: string;
+      agencyPhone: string;
+      agencyWilaya?: string;
+      agencyCity?: string;
+      agencyAddress?: string;
+      description?: string;
+      ownerFirstName: string;
+      ownerLastName: string;
+      ownerPassword: string;
+    },
+    request: Request,
+  ) {
+    let claims: { email: string; purpose?: string };
+    try {
+      claims = await this.jwt.verifyAsync(input.registrationToken, {
+        secret: process.env.JWT_ACCESS_SECRET,
+      });
+    } catch {
+      throw new UnauthorizedException(
+        'Email verification session expired. Please verify your email again.',
+      );
+    }
+    if (claims.purpose !== 'agency_registration' || !claims.email) {
+      throw new UnauthorizedException('Invalid registration token.');
+    }
+
+    const normalizedEmail = claims.email.trim().toLowerCase();
+    if (await this.db.user.findUnique({ where: { normalizedEmail } })) {
+      throw new ConflictException('An account with this email already exists.');
+    }
+
+    const localPhone = input.agencyPhone.replace(/\D/g, '');
+    if (!/^0[567]\d{8}$/.test(localPhone)) {
+      throw new BadRequestException(
+        'Phone must be a valid Algerian mobile number.',
+      );
+    }
+    const normalizedPhone = `+213${localPhone.slice(1)}`;
+    if (await this.db.user.findFirst({ where: { normalizedPhone } })) {
+      throw new ConflictException(
+        'An account with this phone number already exists.',
+      );
+    }
+
+    const baseSlug =
+      input.agencyName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'agency';
+    const existingSlug = await this.db.organizer.findUnique({
+      where: { slug: baseSlug },
+    });
+    const slug = existingSlug
+      ? `${baseSlug}-${randomBytes(3).toString('hex')}`
+      : baseSlug;
+
+    const passwordHash = await argon2.hash(input.ownerPassword);
+    const now = new Date();
+
+    const { owner, organizer } = await this.db.$transaction(async (tx) => {
+      const createdOrganizer = await tx.organizer.create({
+        data: {
+          name: input.agencyName.trim(),
+          slug,
+          email: normalizedEmail,
+          phone: localPhone,
+          city: input.agencyCity?.trim() || input.agencyWilaya?.trim() || null,
+          agencyWilaya: input.agencyWilaya?.trim() || null,
+          agencyCity: input.agencyCity?.trim() || null,
+          agencyAddress: input.agencyAddress?.trim() || null,
+          description: input.description?.trim() || null,
+          status: 'PENDING',
+          isVerified: false,
+        },
+      });
+      const createdOwner = await tx.user.create({
+        data: {
+          firstName: input.ownerFirstName.trim(),
+          lastName: input.ownerLastName.trim(),
+          email: normalizedEmail,
+          normalizedEmail,
+          phone: localPhone,
+          normalizedPhone,
+          passwordHash,
+          emailVerifiedAt: now,
+          lastLoginAt: now,
+          role: 'ORGANIZER_ADMIN',
+          status: 'ACTIVE',
+        },
+      });
+      await tx.organizerMember.create({
+        data: {
+          organizerId: createdOrganizer.id,
+          userId: createdOwner.id,
+          isOwner: true,
+          permissions: [
+            'VIEW_DASHBOARD',
+            'MANAGE_TRIPS',
+            'PUBLISH_TRIPS',
+            'VIEW_BOOKINGS',
+            'MANAGE_BOOKINGS',
+            'VERIFY_PAYMENTS',
+            'EXPORT_PASSENGERS',
+            'VIEW_ANALYTICS',
+            'MANAGE_TEAM',
+          ],
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: createdOwner.id,
+          action: 'AGENCY_SELF_REGISTER',
+          resourceType: 'Organizer',
+          resourceId: createdOrganizer.id,
+          metadata: { slug, email: normalizedEmail },
+        },
+      });
+      return { owner: createdOwner, organizer: createdOrganizer };
+    });
+
+    const tokens = await this.createSession(owner, request);
+    return {
+      ...tokens,
+      organizer: {
+        id: organizer.id,
+        name: organizer.name,
+        status: organizer.status,
+      },
+    };
+  }
+
+  // === Mandatory OTP for Profile Email Edits ===
+  async requestEmailChangeOtp(
+    userId: string,
+    newEmail: string,
+    localeHeader?: string,
+  ) {
+    const normalizedEmail = newEmail.trim().toLowerCase();
+    const current = await this.db.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { normalizedEmail: true },
+    });
+    if (current.normalizedEmail === normalizedEmail) {
+      throw new BadRequestException('This is already your current email address.');
+    }
+    const conflict = await this.db.user.findUnique({
+      where: { normalizedEmail },
+    });
+    if (conflict) {
+      throw new ConflictException(
+        'Another account is already using this email address.',
+      );
+    }
+    return this.issueOtp(newEmail, localeHeader);
+  }
+
+  async confirmEmailChangeOtp(
+    userId: string,
+    input: { newEmail: string; code: string },
+  ) {
+    const normalizedEmail = await this.consumeOtp(input.newEmail, input.code);
+    const conflict = await this.db.user.findUnique({
+      where: { normalizedEmail },
+    });
+    if (conflict && conflict.id !== userId) {
+      throw new ConflictException(
+        'Another account is already using this email address.',
+      );
+    }
+
+    const updated = await this.db.user.update({
+      where: { id: userId },
+      data: {
+        email: input.newEmail.trim(),
+        normalizedEmail,
+        emailVerifiedAt: new Date(),
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        role: true,
+        status: true,
+        locale: true,
+      },
+    });
+
+    await this.db.auditLog.create({
+      data: {
+        actorUserId: userId,
+        action: 'UPDATE_USER_EMAIL',
+        resourceType: 'User',
+        resourceId: userId,
+        metadata: { newEmail: normalizedEmail },
+      },
+    });
+
+    return updated;
+  }
+
+  async updatePassword(
+    userId: string,
+    input: { currentPassword: string; newPassword: string },
+  ) {
+    const user = await this.db.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    if (!(await argon2.verify(user.passwordHash, input.currentPassword))) {
+      throw new UnauthorizedException('Current password is incorrect.');
+    }
+    await this.db.user.update({
+      where: { id: userId },
+      data: { passwordHash: await argon2.hash(input.newPassword) },
+    });
+    return { updated: true };
   }
 
   async refresh(raw: string, request: Request) {
@@ -301,7 +579,12 @@ export class AuthService {
 
   async updateMe(
     id: string,
-    input: { firstName?: string; lastName?: string; fullName?: string; phone?: string },
+    input: {
+      firstName?: string;
+      lastName?: string;
+      fullName?: string;
+      phone?: string;
+    },
   ) {
     let firstName = input.firstName?.trim();
     let lastName = input.lastName?.trim();
@@ -318,14 +601,18 @@ export class AuthService {
     if (input.phone !== undefined && input.phone.trim() !== '') {
       localPhone = input.phone.replace(/\D/g, '');
       if (!/^0[567]\d{8}$/.test(localPhone)) {
-        throw new BadRequestException('Phone must be a valid Algerian mobile number.');
+        throw new BadRequestException(
+          'Phone must be a valid Algerian mobile number.',
+        );
       }
       normalizedPhone = `+213${localPhone.slice(1)}`;
       const conflict = await this.db.user.findFirst({
         where: { normalizedPhone, id: { not: id } },
       });
       if (conflict) {
-        throw new ConflictException('An account with this phone number already exists.');
+        throw new ConflictException(
+          'An account with this phone number already exists.',
+        );
       }
     }
 

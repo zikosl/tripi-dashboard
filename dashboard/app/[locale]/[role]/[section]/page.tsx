@@ -3,6 +3,9 @@ import { DashboardShell } from '../../../../components/dashboard-shell';
 import { DashboardSection } from '../../../../components/dashboard-section';
 import { AgencySettings } from '../../../../components/agency-settings';
 import { CreditDashboard } from '../../../../components/credit-dashboard';
+import { ProfileSettingsPanel } from '../../../../components/profile-settings-panel';
+import { SupportTickets } from '../../../../components/support-tickets';
+import { PageHeader } from '../../../../components/ui/dashboard-ui';
 
 type Copy = { ar: string; en: string };
 type Section = {
@@ -306,11 +309,28 @@ export default async function SectionPage({
     notFound();
   const allowed =
     role === 'admin'
-      ? ['trips', 'bookings', 'organizers', 'finance']
-      : ['trips', 'bookings', 'finance', 'settings'];
+      ? ['trips', 'bookings', 'organizers', 'finance', 'support', 'settings']
+      : ['trips', 'bookings', 'finance', 'support', 'settings'];
   if (!allowed.includes(section)) notFound();
   const ar = locale === 'ar';
   if (section === 'finance') return <DashboardShell locale={locale} role={role}><CreditDashboard ar={ar} role={role} /></DashboardShell>;
+  if (section === 'support') return <DashboardShell locale={locale} role={role}><SupportTickets ar={ar} role={role} /></DashboardShell>;
+  if (role === 'admin' && section === 'settings') {
+    return (
+      <DashboardShell locale={locale} role={role}>
+        <PageHeader
+          eyebrow={ar ? 'إعدادات المشرف' : 'Admin profile'}
+          title={ar ? 'الملف الشخصي والأمان' : 'Profile & security'}
+          description={
+            ar
+              ? 'حدّث معلوماتك الشخصية وبريد تسجيل الدخول مع التحقق الإلزامي عبر OTP.'
+              : 'Update your personal profile, password, and OTP-protected login email.'
+          }
+        />
+        <ProfileSettingsPanel ar={ar} />
+      </DashboardShell>
+    );
+  }
   const page = sections[role][section];
   if (!page) notFound();
 

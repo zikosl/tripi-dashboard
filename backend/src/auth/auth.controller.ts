@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Headers, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import {
   IsEmail,
   IsOptional,
@@ -15,7 +24,9 @@ class RegisterDto {
   @IsString() @MaxLength(80) firstName!: string;
   @IsString() @MaxLength(80) lastName!: string;
   @IsEmail() email!: string;
-  @Matches(/^0[567]\d{8}$/, { message: 'Phone must be a valid Algerian mobile number.' })
+  @Matches(/^0[567]\d{8}$/, {
+    message: 'Phone must be a valid Algerian mobile number.',
+  })
   phone!: string;
   @IsString() @MinLength(10) password!: string;
 }
@@ -33,8 +44,38 @@ class VerifyOtpDto {
 class CompleteOtpDto {
   @IsString() onboardingToken!: string;
   @IsString() @MinLength(2) @MaxLength(120) fullName!: string;
-  @IsString() @Matches(/^0[567]\d{8}$/, { message: 'Phone must be a valid Algerian mobile number.' })
+  @IsString()
+  @Matches(/^0[567]\d{8}$/, {
+    message: 'Phone must be a valid Algerian mobile number.',
+  })
   phone!: string;
+}
+class CompleteAgencyRegisterDto {
+  @IsString() registrationToken!: string;
+  @IsString() @MinLength(2) @MaxLength(120) agencyName!: string;
+  @IsString()
+  @Matches(/^0[567]\d{8}$/, {
+    message: 'Phone must be a valid Algerian mobile number.',
+  })
+  agencyPhone!: string;
+  @IsOptional() @IsString() @MaxLength(80) agencyWilaya?: string;
+  @IsOptional() @IsString() @MaxLength(80) agencyCity?: string;
+  @IsOptional() @IsString() @MaxLength(200) agencyAddress?: string;
+  @IsOptional() @IsString() @MaxLength(600) description?: string;
+  @IsString() @MinLength(2) @MaxLength(80) ownerFirstName!: string;
+  @IsString() @MinLength(2) @MaxLength(80) ownerLastName!: string;
+  @IsString() @MinLength(10) ownerPassword!: string;
+}
+class RequestEmailChangeDto {
+  @IsEmail() newEmail!: string;
+}
+class ConfirmEmailChangeDto {
+  @IsEmail() newEmail!: string;
+  @Matches(/^\d{6}$/, { message: 'Code must be 6 digits.' }) code!: string;
+}
+class UpdatePasswordDto {
+  @IsString() currentPassword!: string;
+  @IsString() @MinLength(10) newPassword!: string;
 }
 class UpdateMeDto {
   @IsOptional() @IsString() @MaxLength(80) firstName?: string;
@@ -58,6 +99,8 @@ export class AuthController {
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.auth.login(dto, req);
   }
+
+  // Customer OTP auth
   @Post('otp/request')
   requestOtp(
     @Body() dto: RequestOtpDto,
@@ -73,6 +116,27 @@ export class AuthController {
   completeOtp(@Body() dto: CompleteOtpDto, @Req() req: Request) {
     return this.auth.completeOtpProfile(dto, req);
   }
+
+  // Agency Self-Registration with Email OTP
+  @Post('agency/register/request-otp')
+  requestAgencyOtp(
+    @Body() dto: RequestOtpDto,
+    @Headers('accept-language') locale?: string,
+  ) {
+    return this.auth.requestAgencyRegistrationOtp(dto.email, locale);
+  }
+  @Post('agency/register/verify-otp')
+  verifyAgencyOtp(@Body() dto: VerifyOtpDto) {
+    return this.auth.verifyAgencyRegistrationOtp(dto);
+  }
+  @Post('agency/register/complete')
+  completeAgencyRegister(
+    @Body() dto: CompleteAgencyRegisterDto,
+    @Req() req: Request,
+  ) {
+    return this.auth.completeAgencyRegistration(dto, req);
+  }
+
   @Post('refresh')
   refresh(@Body() dto: RefreshDto, @Req() req: Request) {
     return this.auth.refresh(dto.refreshToken, req);
@@ -81,14 +145,43 @@ export class AuthController {
   logout(@Body() dto: RefreshDto) {
     return this.auth.logout(dto.refreshToken);
   }
+
   @Get('me')
   @UseGuards(JwtGuard)
-  me(@CurrentUser() user: AuthUser, @Headers('accept-language') locale?: string) {
+  me(
+    @CurrentUser() user: AuthUser,
+    @Headers('accept-language') locale?: string,
+  ) {
     return this.auth.me(user.sub, locale);
   }
   @Patch('me')
   @UseGuards(JwtGuard)
   updateMe(@CurrentUser() user: AuthUser, @Body() dto: UpdateMeDto) {
     return this.auth.updateMe(user.sub, dto);
+  }
+  @Post('me/email/request-otp')
+  @UseGuards(JwtGuard)
+  requestEmailChange(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RequestEmailChangeDto,
+    @Headers('accept-language') locale?: string,
+  ) {
+    return this.auth.requestEmailChangeOtp(user.sub, dto.newEmail, locale);
+  }
+  @Post('me/email/confirm')
+  @UseGuards(JwtGuard)
+  confirmEmailChange(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ConfirmEmailChangeDto,
+  ) {
+    return this.auth.confirmEmailChangeOtp(user.sub, dto);
+  }
+  @Patch('me/password')
+  @UseGuards(JwtGuard)
+  updatePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdatePasswordDto,
+  ) {
+    return this.auth.updatePassword(user.sub, dto);
   }
 }

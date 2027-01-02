@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
   IoAirplaneOutline,
@@ -16,6 +17,7 @@ import { EmptyState, MetricCard } from './ui/dashboard-ui';
 type Data = {
   metrics: Record<string, number | string>;
   credit?: {
+    status?: string;
     creditBalance: string;
     creditPerValidatedSeat: string;
     creditExempt: boolean;
@@ -126,6 +128,26 @@ export function DashboardOverview({
 
   return (
     <>
+      {role === 'organizer' && data.credit?.status && data.credit.status !== 'APPROVED' && (
+        <div className="credit-alert warning" role="alert">
+          <IoAlertCircleOutline size={22} />
+          <div style={{ flex: 1 }}>
+            <strong>
+              {ar
+                ? 'حساب الوكالة قيد المراجعة من طرف الإدارة'
+                : 'Your agency account is pending admin validation'}
+            </strong>
+            <p>
+              {ar
+                ? 'أكمل معلومات وكالتك في الإعدادات أو تواصل مع الإدارة عبر التذاكر. يُفتح إنشاء الرحلات فور اعتماد حسابك.'
+                : 'Complete your agency profile in Settings or open a support ticket. Trip creation unlocks once an admin validates your account.'}
+            </p>
+          </div>
+          <Link className="row-action" href={`/${locale}/organizer/support`}>
+            {ar ? 'التواصل مع الإدارة' : 'Contact admin'}
+          </Link>
+        </div>
+      )}
       {role === 'organizer' && data.credit?.lowCreditAlert && (
         <div
           className={`credit-alert ${data.credit.canAcceptBookings ? 'warning' : 'danger'}`}

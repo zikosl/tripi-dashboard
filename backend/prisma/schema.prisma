@@ -114,6 +114,29 @@ enum ComplaintStatus {
   REJECTED
 }
 
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_AGENCY
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TicketCategory {
+  ACCOUNT_VALIDATION
+  CREDIT_TOP_UP
+  TECHNICAL
+  BOOKING_ISSUE
+  OTHER
+}
+
 model User {
   id                 String            @id @default(uuid())
   firstName          String
@@ -140,6 +163,8 @@ model User {
   notifications      Notification[]
   tripReviews        TripReview[]
   agencyReviews      AgencyReview[]
+  createdTickets     SupportTicket[]        @relation("TicketCreator")
+  ticketMessages     SupportTicketMessage[] @relation("TicketMessageSender")
 
   @@index([role])
   @@index([status])
@@ -199,6 +224,7 @@ model Organizer {
   bookings                 Booking[]
   reviews                  AgencyReview[]
   creditTransactions       AgencyCreditTransaction[]
+  supportTickets           SupportTicket[]
 
   @@index([status])
 }
@@ -564,4 +590,38 @@ model EmailOtp {
   createdAt       DateTime  @default(now())
 
   @@index([normalizedEmail, createdAt])
+}
+
+model SupportTicket {
+  id            String                 @id @default(uuid())
+  reference     String                 @unique
+  organizerId   String
+  createdById   String
+  subject       String
+  category      TicketCategory         @default(OTHER)
+  priority      TicketPriority         @default(NORMAL)
+  status        TicketStatus           @default(OPEN)
+  lastMessageAt DateTime               @default(now())
+  resolvedAt    DateTime?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  organizer     Organizer              @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  createdBy     User                   @relation("TicketCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  messages      SupportTicketMessage[]
+
+  @@index([organizerId, status, lastMessageAt])
+  @@index([status, lastMessageAt])
+}
+
+model SupportTicketMessage {
+  id         String        @id @default(uuid())
+  ticketId   String
+  senderId   String
+  senderRole UserRole
+  body       String
+  createdAt  DateTime      @default(now())
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender     User          @relation("TicketMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
 }

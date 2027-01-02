@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
+import { AuthService } from '../auth/auth.service.js';
 import type { AuthUser } from '../common/auth.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LocalStorageService } from '../uploads/local-storage.service.js';
@@ -26,6 +27,7 @@ export class DashboardService {
     private readonly db: PrismaService,
     private readonly storage: LocalStorageService,
     private readonly credit: CreditService,
+    private readonly auth: AuthService,
   ) {}
 
   async section(user: AuthUser, role: string, section: string) {
@@ -141,6 +143,82 @@ export class DashboardService {
       data: input,
     });
     await this.audit(user, 'UPDATE', 'AgencyLocation', organizerId, input);
+    return item;
+  }
+
+  async updateAgencyProfile(
+    user: AuthUser,
+    input: {
+      name?: string;
+      description?: string;
+      phone?: string;
+      city?: string;
+      cancellationPolicy?: string;
+    },
+  ) {
+    const organizerId = await this.organizer(user, true);
+    let cleanPhone: string | undefined;
+    if (input.phone !== undefined) {
+      const digits = input.phone.replace(/\D/g, '');
+      if (digits && !/^0[567]\d{8}$/.test(digits)) {
+        throw new BadRequestException(
+          'Phone must be a valid Algerian mobile number.',
+        );
+      }
+      cleanPhone = digits || undefined;
+    }
+    const item = await this.db.organizer.update({
+      where: { id: organizerId },
+      data: {
+        ...(input.name?.trim() ? { name: input.name.trim() } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
+        ...(input.phone !== undefined ? { phone: cleanPhone ?? null } : {}),
+        ...(input.city !== undefined
+          ? { city: input.city.trim() || null }
+          : {}),
+        ...(input.cancellationPolicy !== undefined
+          ? { cancellationPolicy: input.cancellationPolicy.trim() || null }
+          : {}),
+      },
+    });
+    await this.audit(user, 'UPDATE_AGENCY_PROFILE', 'Organizer', organizerId);
+    return item;
+  }
+
+  async requestAgencyEmailOtp(
+    user: AuthUser,
+    newEmail: string,
+    localeHeader?: string,
+  ) {
+    const organizerId = await this.organizer(user, true);
+    const normalized = newEmail.trim().toLowerCase();
+    const org = await this.db.organizer.findUniqueOrThrow({
+      where: { id: organizerId },
+      select: { email: true },
+    });
+    if (org.email.trim().toLowerCase() === normalized) {
+      throw new BadRequestException(
+        'This is already your current agency email address.',
+      );
+    }
+    return this.auth.issueOtp(newEmail, localeHeader);
+  }
+
+  async confirmAgencyEmailOtp(
+    user: AuthUser,
+    input: { newEmail: string; code: string },
+  ) {
+    const organizerId = await this.organizer(user, true);
+    const normalized = await this.auth.consumeOtp(input.newEmail, input.code);
+    const item = await this.db.organizer.update({
+      where: { id: organizerId },
+      data: { email: normalized },
+    });
+    await this.audit(user, 'UPDATE_AGENCY_EMAIL', 'Organizer', organizerId, {
+      newEmail: normalized,
+    });
     return item;
   }
 
@@ -349,6 +427,9 @@ export class DashboardService {
       user.role === 'SUPER_ADMIN'
         ? input.organizerId || (await this.platformOrganizer(user.sub)).id
         : await this.organizer(user);
+    if (user.role !== 'SUPER_ADMIN') {
+      await this.assertApprovedOrganizer(organizerId);
+    }
     const startAt = tripStart(input.departureDate, input.departureTime);
     const endAt = new Date(startAt.getTime() + input.durationDays * 86_400_000);
     const bookingDeadline = validDate(input.bookingDeadline);
@@ -471,6 +552,9 @@ export class DashboardService {
   ) {
     const organizerId =
       user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+    if (organizerId) {
+      await this.assertApprovedOrganizer(organizerId);
+    }
     const existing = await this.db.trip.findFirst({
       where: { id, ...(organizerId ? { organizerId } : {}) },
       include: { translations: true },
@@ -976,7 +1060,21 @@ export class DashboardService {
 
   async verifyOrganizer(user: AuthUser, id: string, input: { verified: boolean; notes?: string }) {
     this.admin(user);
-    const item = await this.db.organizer.update({ where: { id }, data: { isVerified: input.verified, verifiedAt: input.verified ? new Date() : null, verifiedById: input.verified ? user.sub : null, verificationNotes: input.notes?.trim() || null } });
+    const current = await this.db.organizer.findUniqueOrThrow({ where: { id } });
+    const now = new Date();
+    const shouldApprove = input.verified && current.status === 'PENDING';
+    const item = await this.db.organizer.update({
+      where: { id },
+      data: {
+        isVerified: input.verified,
+        verifiedAt: input.verified ? now : null,
+        verifiedById: input.verified ? user.sub : null,
+        verificationNotes: input.notes?.trim() || null,
+        ...(shouldApprove
+          ? { status: 'APPROVED', approvedAt: now, approvedById: user.sub }
+          : {}),
+      },
+    });
     await this.audit(user, input.verified ? 'VERIFY' : 'UNVERIFY', 'Organizer', id);
     return item;
   }
@@ -1171,6 +1269,9 @@ export class DashboardService {
     if (resource === 'trips') {
       const organizerId =
         user.role === 'SUPER_ADMIN' ? undefined : await this.organizer(user);
+      if (organizerId) {
+        await this.assertApprovedOrganizer(organizerId);
+      }
       assertEnum(input.status, TripStatus);
       const existing = await this.db.trip.findFirst({
         where: { id, ...(organizerId ? { organizerId } : {}) },
@@ -1459,6 +1560,7 @@ export class DashboardService {
               select: {
                 id: true,
                 name: true,
+                status: true,
                 isVerified: true,
                 creditBalance: true,
                 creditPerValidatedSeat: true,
@@ -1565,6 +1667,13 @@ export class DashboardService {
           select: {
             id: true,
             name: true,
+            slug: true,
+            email: true,
+            phone: true,
+            city: true,
+            description: true,
+            cancellationPolicy: true,
+            status: true,
             isVerified: true,
             creditBalance: true,
             creditPerValidatedSeat: true,
@@ -1770,6 +1879,17 @@ export class DashboardService {
   private admin(user: AuthUser) {
     if (user.role !== 'SUPER_ADMIN')
       throw new ForbiddenException('Super-admin access is required.');
+  }
+  private async assertApprovedOrganizer(organizerId: string) {
+    const org = await this.db.organizer.findUnique({
+      where: { id: organizerId },
+      select: { status: true },
+    });
+    if (!org || org.status !== 'APPROVED') {
+      throw new ForbiddenException(
+        'Your agency account is awaiting admin validation. Only validated agencies can create or publish trips.',
+      );
+    }
   }
   private async organizer(user: AuthUser, owner = false) {
     if (!['ORGANIZER_ADMIN', 'ORGANIZER_STAFF'].includes(user.role))

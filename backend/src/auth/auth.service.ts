@@ -2,15 +2,19 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import {
   createHash,
+  createPublicKey,
+  createVerify,
   randomBytes,
   randomInt,
   timingSafeEqual,
+  type JsonWebKey,
 } from 'node:crypto';
 import type { Request } from 'express';
 import { MailService } from '../mail/mail.service.js';
@@ -259,6 +263,176 @@ export class AuthService {
 
     const tokens = await this.createSession(user, request);
     return { ...tokens, hasPhone: Boolean(user.phone) };
+  }
+
+  // === Social OAuth (Google & Apple ID Token Verification) ===
+  private jwksCache = new Map<string, { expiresAt: number; keys: Array<JsonWebKey & { kid?: string }> }>();
+
+  private async getJwksKeys(url: string) {
+    const cached = this.jwksCache.get(url);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.keys;
+    }
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) {
+      throw new ServiceUnavailableException('Could not fetch identity provider keys.');
+    }
+    const data = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+    const keys = data.keys ?? [];
+    this.jwksCache.set(url, { expiresAt: Date.now() + 60 * 60 * 1000, keys });
+    return keys;
+  }
+
+  private async verifyExternalIdToken(
+    token: string,
+    options: {
+      jwksUrl: string;
+      allowedIssuers: string[];
+      allowedAudiences: string[];
+      providerLabel: string;
+    },
+  ): Promise<Record<string, unknown>> {
+    const segments = token.split('.');
+    if (segments.length !== 3) {
+      throw new UnauthorizedException(`Invalid ${options.providerLabel} token.`);
+    }
+    const [headerB64, payloadB64, signatureB64] = segments as [string, string, string];
+    let header: { kid?: string; alg?: string };
+    let payload: Record<string, unknown>;
+    try {
+      header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+      payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    } catch {
+      throw new UnauthorizedException(`Malformed ${options.providerLabel} token.`);
+    }
+    if (header.alg !== 'RS256' || !header.kid) {
+      throw new UnauthorizedException(`Unsupported ${options.providerLabel} token algorithm.`);
+    }
+
+    const keys = await this.getJwksKeys(options.jwksUrl);
+    const matchingKey = keys.find((k) => k.kid === header.kid);
+    if (!matchingKey) {
+      throw new UnauthorizedException(`${options.providerLabel} signing key not found.`);
+    }
+
+    const publicKey = createPublicKey({ key: matchingKey, format: 'jwk' });
+    const verifier = createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verifier.end();
+    const signatureValid = verifier.verify(
+      publicKey,
+      Buffer.from(signatureB64, 'base64url'),
+    );
+    if (!signatureValid) {
+      throw new UnauthorizedException(`Invalid ${options.providerLabel} token signature.`);
+    }
+
+    const iss = String(payload.iss ?? '');
+    if (!options.allowedIssuers.includes(iss)) {
+      throw new UnauthorizedException(`Invalid ${options.providerLabel} token issuer.`);
+    }
+    const aud = payload.aud;
+    const audiences = Array.isArray(aud) ? aud.map(String) : [String(aud ?? '')];
+    if (!audiences.some((a) => options.allowedAudiences.includes(a))) {
+      throw new UnauthorizedException(`Invalid ${options.providerLabel} token audience.`);
+    }
+    const exp = Number(payload.exp ?? 0);
+    if (!Number.isFinite(exp) || exp * 1000 < Date.now()) {
+      throw new UnauthorizedException(`${options.providerLabel} token has expired.`);
+    }
+    return payload;
+  }
+
+  private async finishSocialLogin(
+    email: string,
+    suggestedName: string | undefined,
+    request: Request,
+  ) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.db.user.findUnique({ where: { normalizedEmail } });
+    if (user) {
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('This account is not active.');
+      }
+      await this.db.user.update({
+        where: { id: user.id },
+        data: {
+          lastLoginAt: new Date(),
+          emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+        },
+      });
+      const tokens = await this.createSession(user, request);
+      return {
+        needsProfile: false as const,
+        ...tokens,
+        hasPhone: Boolean(user.phone),
+      };
+    }
+
+    const onboardingToken = await this.jwt.signAsync(
+      { email: normalizedEmail, purpose: 'otp_onboarding' },
+      { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '15m' },
+    );
+    return {
+      needsProfile: true as const,
+      onboardingToken,
+      suggestedName: suggestedName?.trim() || undefined,
+    };
+  }
+
+  async signInWithGoogle(idToken: string, request: Request) {
+    const allowedAudiences = (process.env.GOOGLE_CLIENT_IDS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!allowedAudiences.length) {
+      throw new ServiceUnavailableException(
+        'Google sign-in is not configured on this server (missing GOOGLE_CLIENT_IDS).',
+      );
+    }
+    const payload = await this.verifyExternalIdToken(idToken, {
+      jwksUrl: 'https://www.googleapis.com/oauth2/v3/certs',
+      allowedIssuers: ['https://accounts.google.com', 'accounts.google.com'],
+      allowedAudiences,
+      providerLabel: 'Google',
+    });
+    const email = typeof payload.email === 'string' ? payload.email : '';
+    const emailVerified =
+      payload.email_verified === true || payload.email_verified === 'true';
+    if (!email || !emailVerified) {
+      throw new UnauthorizedException('Google account email is not verified.');
+    }
+    const suggestedName = typeof payload.name === 'string' ? payload.name : undefined;
+    return this.finishSocialLogin(email, suggestedName, request);
+  }
+
+  async signInWithApple(
+    identityToken: string,
+    fullName: string | undefined,
+    request: Request,
+  ) {
+    const allowedAudiences = (process.env.APPLE_CLIENT_IDS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!allowedAudiences.length) {
+      throw new ServiceUnavailableException(
+        'Apple sign-in is not configured on this server (missing APPLE_CLIENT_IDS).',
+      );
+    }
+    const payload = await this.verifyExternalIdToken(identityToken, {
+      jwksUrl: 'https://appleid.apple.com/auth/keys',
+      allowedIssuers: ['https://appleid.apple.com'],
+      allowedAudiences,
+      providerLabel: 'Apple',
+    });
+    const email = typeof payload.email === 'string' ? payload.email : '';
+    if (!email) {
+      throw new UnauthorizedException(
+        'Apple did not share an email address for this account.',
+      );
+    }
+    return this.finishSocialLogin(email, fullName, request);
   }
 
   // === Agency Self-Registration with Mandatory Email OTP ===

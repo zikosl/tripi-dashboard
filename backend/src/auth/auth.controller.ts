@@ -83,6 +83,13 @@ class UpdateMeDto {
   @IsOptional() @IsString() @MaxLength(120) fullName?: string;
   @IsOptional() @IsString() phone?: string;
 }
+class GoogleAuthDto {
+  @IsString() @MinLength(20) idToken!: string;
+}
+class AppleAuthDto {
+  @IsString() @MinLength(20) identityToken!: string;
+  @IsOptional() @IsString() @MaxLength(120) fullName?: string;
+}
 class RefreshDto {
   @IsString() refreshToken!: string;
 }
@@ -115,6 +122,16 @@ export class AuthController {
   @Post('otp/complete')
   completeOtp(@Body() dto: CompleteOtpDto, @Req() req: Request) {
     return this.auth.completeOtpProfile(dto, req);
+  }
+
+  // OAuth social sign-in (Google & Apple)
+  @Post('oauth/google')
+  googleAuth(@Body() dto: GoogleAuthDto, @Req() req: Request) {
+    return this.auth.signInWithGoogle(dto.idToken, req);
+  }
+  @Post('oauth/apple')
+  appleAuth(@Body() dto: AppleAuthDto, @Req() req: Request) {
+    return this.auth.signInWithApple(dto.identityToken, dto.fullName, req);
   }
 
   // Agency Self-Registration with Email OTP

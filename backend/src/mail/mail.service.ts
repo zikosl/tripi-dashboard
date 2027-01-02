@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 
@@ -23,6 +27,9 @@ export class MailService {
         port,
         secure,
         ...(user ? { auth: { user, pass: pass ?? '' } } : {}),
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
       });
     }
     return this.transporter;
@@ -61,13 +68,30 @@ export class MailService {
     const transport = this.getTransporter();
     if (!transport) {
       if (process.env.NODE_ENV === 'production') {
-        this.logger.error('SMTP_HOST is not configured — OTP email could not be sent.');
-        throw new Error('Email delivery is not configured on the server.');
+        this.logger.error(
+          'SMTP_HOST is not configured — OTP email could not be sent.',
+        );
+        throw new ServiceUnavailableException(
+          isAr
+            ? 'خدمة إرسال البريد غير مفعلة على الخادم (SMTP_HOST مفقود).'
+            : 'Email delivery is not configured on the server (missing SMTP_HOST).',
+        );
       }
       this.logger.warn(`[DEV OTP] Email: ${to} | Code: ${code}`);
       return;
     }
 
-    await transport.sendMail({ from, to, subject, text, html });
+    try {
+      await transport.sendMail({ from, to, subject, text, html });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send OTP email to ${to}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException(
+        isAr
+          ? 'تعذر إرسال رمز التحقق عبر البريد الإلكتروني. تحقق من إعدادات SMTP وحاول لاحقًا.'
+          : 'Could not send verification email. Please verify SMTP settings and try again.',
+      );
+    }
   }
 }
